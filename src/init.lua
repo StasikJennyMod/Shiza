@@ -22,6 +22,7 @@ local LP = U.LP
 
 -- ===================== GUI =====================
 local Win = GuiLib.new(Cfg)
+Win:FloatButton()
 
 -- ---------- ESP ----------
 local tabVisuals = Win:Tab("Visuals")

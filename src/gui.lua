@@ -60,11 +60,13 @@ function Gui.new(cfg)
         IgnoreGuiInset = true,
     }, parent)
 
-    local W, H = 520, 380
+    local W, H = 560, 400
+    self.W, self.H = W, H
     local main = mk("Frame", {
         Name = "Main",
         Size = UDim2.new(0, W, 0, H),
-        Position = UDim2.new(0.5, -W / 2, 0.5, -H / 2),
+        Position = UDim2.new(0.5, 0, 0.5, 0),
+        AnchorPoint = Vector2.new(0.5, 0.5),
         BackgroundColor3 = Color3.fromRGB(15, 15, 19),
         BorderSizePixel = 0,
         ClipsDescendants = true,
@@ -255,11 +257,66 @@ function Gui:SetVisible(v)
     self.visible = v
     if v then
         self.main.Visible = true
-        self.main.Size = UDim2.new(0, 520, 0, 20)
-        tw(self.main, 0.18, { Size = UDim2.new(0, 520, 0, 380) })
+        self.main.Size = UDim2.new(0, self.W, 0, 20)
+        tw(self.main, 0.18, { Size = UDim2.new(0, self.W, 0, self.H) })
     else
         self.main.Visible = false
     end
+end
+
+-- draggable floating bubble (mobile), tap = toggle window
+function Gui:FloatButton()
+    if self.float then return self.float end
+    local b = mk("Frame", {
+        Name = "Float",
+        Size = UDim2.new(0, 54, 0, 54),
+        Position = UDim2.new(1, -72, 1, -110),
+        BackgroundColor3 = self.acc,
+        BorderSizePixel = 0,
+        ZIndex = 50,
+    }, self.sg)
+    round(b, 27)
+    grad(b, self.acc, self.acc2, 45)
+    stroke(b, Color3.fromRGB(255, 255, 255), 0.6, 2)
+    mk("TextLabel", {
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundTransparency = 1,
+        Text = "S",
+        TextColor3 = Color3.fromRGB(255, 255, 255),
+        Font = Enum.Font.GothamBlack,
+        TextSize = 22,
+        ZIndex = 51,
+    }, b)
+
+    local dragging = false
+    local moved = false
+    local startPos, startOffset
+    b.InputBegan:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            moved = false
+            startPos = inp.Position
+            startOffset = b.Position
+            inp.Changed:Connect(function()
+                if inp.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                    if not moved then self:Toggle() end
+                end
+            end)
+        end
+    end)
+    UIS.InputChanged:Connect(function(inp)
+        if dragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+            local d = inp.Position - startPos
+            if d.Magnitude > 8 then moved = true end
+            if moved then
+                b.Position = UDim2.new(startOffset.X.Scale, startOffset.X.Offset + d.X, startOffset.Y.Scale, startOffset.Y.Offset + d.Y)
+            end
+        end
+    end)
+
+    self.float = b
+    return b
 end
 
 function Gui:Toggle()
@@ -271,7 +328,7 @@ function Gui:Tab(name)
     local idx = #self.tabs + 1
     local btn = mk("TextButton", {
         Name = "Tab_" .. name,
-        Size = UDim2.new(1, 0, 0, 30),
+        Size = UDim2.new(1, 0, 0, 36),
         BackgroundColor3 = Color3.fromRGB(20, 20, 26),
         BackgroundTransparency = 1,
         Text = "   " .. name,
@@ -400,7 +457,7 @@ end
 
 -- ===== toggle =====
 function Gui:Toggle(tab, label, default, cb)
-    local r, lbl = baseRow(tab, 34)
+    local r, lbl = baseRow(tab, 40)
     lbl.Text = label
 
     local on = default and true or false
@@ -446,7 +503,7 @@ end
 
 -- ===== slider =====
 function Gui:Slider(tab, label, default, min, max, cb)
-    local r, lbl = baseRow(tab, 44)
+    local r, lbl = baseRow(tab, 50)
     lbl.Size = UDim2.new(0.6, 0, 0, 20)
     lbl.Position = UDim2.new(0, 10, 0, 5)
 
@@ -528,7 +585,7 @@ end
 
 -- ===== dropdown =====
 function Gui:Dropdown(tab, label, options, default, cb)
-    local r, lbl = baseRow(tab, 34)
+    local r, lbl = baseRow(tab, 40)
     lbl.Text = label
 
     local value = default or options[1]
@@ -633,7 +690,7 @@ end
 
 -- ===== keybind =====
 function Gui:Keybind(tab, label, default, cb)
-    local r, lbl = baseRow(tab, 34)
+    local r, lbl = baseRow(tab, 40)
     lbl.Text = label
 
     local value = default
@@ -677,7 +734,7 @@ end
 
 -- ===== button =====
 function Gui:Button(tab, label, cb)
-    local r = baseRow(tab, 30)
+    local r = baseRow(tab, 36)
     r.BackgroundColor3 = Color3.fromRGB(28, 28, 36)
     local lbl = mk("TextLabel", {
         Size = UDim2.new(1, -20, 1, 0),
