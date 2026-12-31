@@ -33,11 +33,7 @@ local Cfg = {
     silent_wallcheck = false,
     silent_team = false,
     silent_targets = "Players",  -- Players | Players + NPCs
-    silent_mouse = false,        -- hook Mouse.Hit / HitPosition / Target / UnitRay
-    silent_camray = true,        -- hook Camera:ScreenPointToRay / ViewportPointToRay
-    silent_raycast = true,       -- hook workspace:Raycast / FindPartOnRay* / Spherecast / Blockcast
-    silent_camcf = false,        -- spoof Camera.CFrame read for non-camera scripts (aim direction from camera)
-    silent_remote = true,        -- rewrite RemoteEvent FireServer/InvokeServer Vector3/CFrame/Ray args inside the aim cone
+    silent_wallbang = false,     -- fake hit result through walls (FindPartOnRay*) / whitelist target in Raycast
 
     -- AIMBOT (camera, FOV in degrees, 0..90)
     aimbot = false,

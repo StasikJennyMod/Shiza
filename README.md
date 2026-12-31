@@ -1,4 +1,4 @@
-# ShizaHub v13 — DEGRADE (Roblox / Delta Mobile)
+# ShizaHub v14 — DEGRADE (Roblox / Delta Mobile)
 
 ```lua
 loadstring(game:HttpGet("https://raw.githubusercontent.com/StasikJennyMod/Shiza/refs/heads/main/ShizaClient.lua"))()
@@ -19,7 +19,7 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/StasikJennyMod/Shiza/
 **Home** — FPS/Ping/range, Executor, Build, Game, Place ID, Job ID, Players, Rejoin, Server Hop, Watermark, Target Info.
 
 **Combat** — разделы как в Atlas:
-- **SILENT AIM** — тумблер, кнопка, FOV `0–90°`, Show FOV Circle, Snapline
+- **SILENT AIM** — тумблер, кнопка, FOV `0–90°`, Show FOV Circle, Snapline, Wallbang
 - **TARGETS** — Target Mode (Players / Players+NPCs), Hitbox (Head/HRP/UpperTorso/LowerTorso), Hit Chance
 - **FILTERS** — Wall Check, Team Check
 - **AIMBOT · CAMERA** — тумблер, Activation (Hold Key / Toggle Key / Always), кнопка, FOV `0–90°`, Smoothness, Aim Style (Ease / Linear / Humanized), Priority (Crosshair / Distance / Health), Sticky Target, Prediction (Lead) + Lead Mult, Jitter `0–5°`, Max Distance `100–1500`, Show Aimbot FOV, Aimbot Snapline
@@ -39,9 +39,9 @@ ShizaClient.lua   лоадер
 src/init.lua      сборка GUI + модулей + HUD-циклы
 src/config.lua    Cfg (speed_level 1..10, spider, spider_key G, spider_speed 24)
 src/util.lua      хелперы, safe uiParent, raycast, теги
-src/gui.lua       UI-либа v13
+src/gui.lua       UI-либа v14
 src/esp.lua       ESP Drawing (full/corners), tracer, weapon, rainbow, chams
-src/aimbot.lua    universal silent aim: __index — Mouse.Hit/HitPosition/Target/UnitRay, Camera.CFrame для не-камерных скриптов (контроллер камеры опознаётся по записи camera.CFrame в __newindex + порог частых чтений >15 за 0.5с), обёртки методов-значений (camera.ViewportPointToRay / workspace.Raycast, вызванных не через ':'); __namecall — Camera:ScreenPointToRay/ViewportPointToRay, workspace:Raycast/RaycastCached/FindPartOnRay/FindPartOnRayWithIgnoreList/FindPartOnRayWithWhitelist/Spherecast/Blockcast (луч на цель, длина сохраняется; <8 стадов и dot<0.2 не трогаются); счётчики срабатываний в подписи SILENT LOCK [mouse/ray/cast/cam]; camera aimbot (BindToRenderStep RenderPriority.Camera+1, чтобы камера игры не перезаписала наводку): режимы Always/Hold/Toggle (дефолт Always — работает на мобилке без клавиатуры), выбор цели по приоритету (Crosshair/Distance/Health), sticky-таргет, предикция с учётом пинга (Stats DataPing, AssemblyLinearVelocity; дефолт выкл — для хитскана ведёт мимо), стили доводки Ease (с замедлением у цели)/Linear/Humanized (рандом), jitter в градусах, FOV 0–90°
+src/aimbot.lua    silent aim переписан по паттерну Vape/Aether/UniversalSilentAim: один __namecall-хук с диспетчером методов — Raycast (args[2] = направление на цель, длина сохраняется; запросы с RaycastParams FilterType Include пропускаются; при Wallbang — свежий Include-params на цель), FindPartOnRay/WithIgnoreList/WithWhitelist (args[1] = Ray.new(origin, dir*len); при Wallbang — фейковый хит {part, closest, normal, material}), ScreenPointToRay/ViewportPointToRay (новый Ray из камеры в цель), плюс hookfunction(Ray.new) для игр, создающих луч самими; цель выбирается в момент вызова луча; игнор-лист ControlScript/ControlModule/CameraScript/CameraModule/PlayerScripts и скриптов, пишущих camera.CFrame (ловится в __newindex); plausibleShot — длина ≥ 20, начало у камеры (≤40) или своего персонажа (≤25), направление в конусе FOV+15°; Hit Chance роллится на каждый перехват; camera aimbot (BindToRenderStep RenderPriority.Camera+1): режимы Always/Hold/Toggle (дефолт Always — мобилка), приоритет Crosshair/Distance/Health, sticky, предикция по пингу (дефолт выкл), стили Ease/Linear/Humanized, jitter, FOV 0–90°, счётчики [cast/ray/cam/rayfn] в HUD
 src/misc.lua      fly/speed/noclip/infjump/autorun/tp/anti-afk/fps/rejoin/hop
 src/world.lua     fullbright, nofog, fov
 src/stats.lua     fps/ping метры

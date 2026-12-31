@@ -1,4 +1,6 @@
--- Shiza v13 / aimbot: universal silent aim + full camera aimbot (activation modes, priority, sticky, prediction/lead, styles, jitter, hitbox fallback)
+-- Shiza v14 / aimbot: silent aim rewritten on the Vape/Aether/Universal pattern
+-- (single __namecall hook dispatching per method + Ray.new function hook + ControlScript/ControlModule ignore list
+--  + RaycastParams whitelist guard + per-call target pick), camera aimbot, degree FOV (0..90)
 
 local Util, Cfg = ...
 local U = Util
@@ -10,27 +12,25 @@ local typeof = typeof or type
 
 local Aim = {}
 local S = {
-    silent = { target = nil, char = nil, part = nil, pos = nil, chosen = nil, ok = true },
-    cam    = { target = nil, char = nil, part = nil, root = nil, pos = nil, held = false, toggled = false },
+    silent = { target = nil, char = nil, part = nil, pos = nil },
+    cam    = { target = nil, char = nil, part = nil, root = nil, pos = nil, dist = nil, held = false, toggled = false },
     circle = nil, snap = nil, camsnap = nil, lock = nil,
     oldIndex = nil, oldNamecall = nil, oldNewIndex = nil, hooked = false,
     inputHooked = false,
-    mouse = nil,
     camRef = nil, camCF = nil, camLook = nil,
-    hits = { mouse = 0, camray = 0, raycast = 0, camcf = 0, remote = 0 },
-    shotAt = -1,
+    hits = { raycast = 0, ray = 0, camray = 0, rayfn = 0 },
     camWriters = setmetatable({}, { __mode = "k" }),
-    reads = setmetatable({}, { __mode = "k" }),
+    whitelistParams = nil,
 }
 
--- workspace methods that carry a ballistic ray
-local RAYCAST_METHODS = { Raycast = true, RaycastCached = true }
-local RAY_METHODS = { FindPartOnRay = true, FindPartOnRayWithIgnoreList = true, FindPartOnRayWithWhitelist = true }
-local SPHERECAST_METHODS = { Spherecast = true, Blockcast = true }
-local ANY_CAST = {}
-for k in pairs(RAYCAST_METHODS) do ANY_CAST[k] = true end
-for k in pairs(RAY_METHODS) do ANY_CAST[k] = true end
-for k in pairs(SPHERECAST_METHODS) do ANY_CAST[k] = true end
+-- scripts whose rays must never be touched (camera controller etc.)
+local IGNORED_SCRIPTS = {
+    "ControlScript", "ControlModule", "CameraScript", "CameraModule", "PlayerScripts",
+}
+
+local RayNew = Ray.new
+local RaycastParamsNew = RaycastParams and RaycastParams.new
+local EnumRayFilter = (Enum and Enum.RaycastFilterType) or {}
 
 local function isAlive(model)
     if not model then return false end
@@ -83,14 +83,15 @@ local function fovRadius(deg)
     return half * math.tan(math.rad(deg)) / math.tan(camFov / 2)
 end
 
-local function pickTarget(hitbox, fovDeg, wallcheck, teamCheck, targets)
+-- picks the closest-to-crosshair valid enemy; origin is only used for wall check
+local function pickTarget(origin, hitbox, fovDeg, wallcheck, teamCheck, targets)
     local cam = workspace.CurrentCamera
     if not cam then return nil end
     local vp = cam.ViewportSize
     local center = Vector2.new(vp.X / 2, vp.Y / 2)
     local radius = math.max(fovRadius(fovDeg), 1)
     local lpRoot = U.root(LP)
-    local camPos = cam.CFrame.Position
+    local fromPos = origin or cam.CFrame.Position
     local best, bestD = nil, radius
 
     for _, e in ipairs(collect(targets)) do
@@ -104,8 +105,14 @@ local function pickTarget(hitbox, fovDeg, wallcheck, teamCheck, targets)
                         local d = (Vector2.new(sp.X, sp.Y) - center).Magnitude
                         if d <= bestD then
                             local visible = true
-                            if wallcheck then visible = U.visible(camPos, part.Position) end
-                            if visible then best, bestD = e, d end
+                            if wallcheck then visible = U.visible(fromPos, part.Position) end
+                            if visible then
+                                e.part = part
+                                e.root = root
+                                e.screen = d
+                                e.hp = healthOf(e.char)
+                                best, bestD = e, d
+                            end
                         end
                     end
                 end
@@ -115,305 +122,213 @@ local function pickTarget(hitbox, fovDeg, wallcheck, teamCheck, targets)
     return best
 end
 
-local function active()
-    return Cfg.silent and S.silent.pos ~= nil
+local function silentTargetAt(origin)
+    if not Cfg.silent then return nil end
+    if math.random(1, 100) > (Cfg.silent_hitchance or 100) then return nil end
+    return pickTarget(origin, Cfg.silent_hitbox, Cfg.silent_fov, Cfg.silent_wallcheck, Cfg.silent_team, Cfg.silent_targets)
 end
 
 local function isCallerOurs()
     return checkcaller and checkcaller()
 end
 
--- direction from origin to the current silent target, keeping the original ray length
-local function aimDir(origin, direction)
-    local pos = S.silent.pos
-    if not pos or not origin then return nil end
-    local d = pos - origin
-    if d.Magnitude < 0.01 then return nil end
-    return d.Unit * (direction and direction.Magnitude or 1000)
-end
-
--- only real shot rays: long, from the camera or our own character, inside the aim cone
-local function nearOwnOrigin(origin)
-    local camCF = S.camCF
-    if camCF and (origin - camCF.Position).Magnitude <= 15 then return true end
-    if LP then
-        local ch = LP.Character
-        local root = ch and ch:FindFirstChild("HumanoidRootPart")
-        if root and (origin - root.Position).Magnitude <= 12 then return true end
-        local head = ch and ch:FindFirstChild("Head")
-        if head and (origin - head.Position).Magnitude <= 12 then return true end
+-- true for camera/controls scripts and for any script that writes camera.CFrame
+local function ignoredCaller()
+    if type(getcallingscript) ~= "function" then return false end
+    local ok, sc = pcall(getcallingscript)
+    if not ok or not sc then return false end
+    if S.camWriters[sc] then return true end
+    local label = sc
+    local okn, n2 = pcall(function() return sc.Name end)
+    if okn and type(n2) == "string" then label = n2 end
+    local name = string.lower(tostring(label))
+    for _, ig in ipairs(IGNORED_SCRIPTS) do
+        if string.find(name, string.lower(ig), 1, true) then return true end
     end
     return false
 end
 
-local function isShotRay(origin, direction)
+-- skip non-shot rays: too short, or pointing away from where the player is looking
+local function plausibleShot(origin, direction)
     if not origin or not direction then return false end
     local len = direction.Magnitude
     if not len or len < 20 then return false end
-    if not nearOwnOrigin(origin) then return false end
-    if S.camLook then
-        local ok, dot = pcall(function() return (direction / len):Dot(S.camLook) end)
+    local cam = workspace.CurrentCamera
+    local camPos = cam and cam.CFrame.Position
+    if camPos and (origin - camPos).Magnitude > 40 then
+        local ch = LP and LP.Character
+        local root = ch and ch:FindFirstChild("HumanoidRootPart")
+        local head = ch and ch:FindFirstChild("Head")
+        local nearRoot = root and (origin - root.Position).Magnitude <= 25
+        local nearHead = head and (origin - head.Position).Magnitude <= 25
+        if not nearRoot and not nearHead then return false end
+    end
+    if cam then
+        local ok, dot = pcall(function() return (direction / len):Dot(cam.CFrame.LookVector) end)
         if ok and dot ~= nil then
-            local cos = math.cos(math.rad(math.clamp(Cfg.silent_fov or 20, 0, 90) + 10))
+            local cos = math.cos(math.rad(math.clamp(Cfg.silent_fov or 20, 0, 90) + 15))
             return dot >= cos
         end
     end
     return true
 end
 
--- ============ camera CFrame read spoof ============
--- Returns true if this caller script looks like weapon/game code rather than the camera controller.
--- Camera controllers write camera.CFrame every frame (flagged in __newindex); per-frame readers are exempt too.
-local function callerScript()
-    if type(getcallingscript) ~= "function" then return nil end
-    local ok, sc = pcall(getcallingscript)
-    if ok then return sc end
+-- aimed direction with the original ray length
+local function aimedDir(origin, direction, part)
+    if not origin or not direction or not part then return nil end
+    local d = part.Position - origin
+    if d.Magnitude < 0.01 then return nil end
+    return d.Unit * direction.Magnitude
+end
+
+-- ============ hook dispatch (Vape/Aether style) ============
+-- args[1] = first call arg (self stripped). Returns replacement values, or nil to let the original call run.
+local Hooks = {}
+
+local function wallbangResult(part, origin)
+    local closest = part.Position
+    if part.GetClosestPointOnSurface then
+        local ok, p = pcall(function() return part:GetClosestPointOnSurface(origin) end)
+        if ok and p then closest = p end
+    end
+    -- FindPartOnRay* return: part, position, normal, material
+    return { part, closest, (closest - origin).Unit, part.Material or Enum.Material.Plastic }
+end
+
+Hooks.Raycast = function(args)
+    local origin, direction, params = args[1], args[2], args[3]
+    if typeof(origin) ~= "Vector3" or typeof(direction) ~= "Vector3" then return nil end
+    -- skip whitelist-style queries (game's own checks)
+    if params and params.FilterType ~= nil and EnumRayFilter.Exclude and params.FilterType ~= EnumRayFilter.Exclude then
+        return nil
+    end
+    if not plausibleShot(origin, direction) then return nil end
+    local e = silentTargetAt(origin)
+    if not e then return nil end
+    local dir = aimedDir(origin, direction, e.part)
+    if not dir then return nil end
+    if Cfg.silent_wallbang and RaycastParamsNew then
+        local p = RaycastParamsNew()
+        p.FilterType = EnumRayFilter.Include
+        p.FilterDescendantsInstances = { e.part }
+        args[3] = p
+    end
+    args[2] = dir
+    S.hits.raycast = S.hits.raycast + 1
     return nil
 end
 
--- 0.12s window after an outbound remote: any script reading camera.CFrame then gets the aimed CFrame
-local function inShotWindow()
-    return (os.clock() - (S.shotAt or -1)) < 0.12
-end
-
-local function shouldSpoofCam(sc)
-    if not sc then return false end
-    if S.camWriters[sc] then return false end
-    local now = os.clock()
-    local st = S.reads[sc]
-    if not st then
-        st = { t0 = now, n = 0, fast = false }
-        S.reads[sc] = st
+local function rayHook(args)
+    local ray = args[1]
+    if not ray or typeof(ray) ~= "Ray" then return nil end
+    local origin, direction = ray.Origin, ray.Direction
+    if not plausibleShot(origin, direction) then return nil end
+    local e = silentTargetAt(origin)
+    if not e then return nil end
+    if Cfg.silent_wallbang then
+        S.hits.ray = S.hits.ray + 1
+        return wallbangResult(e.part, origin)
     end
-    if now - st.t0 > 0.5 then
-        st.n = 0
-        st.t0 = now
-    end
-    st.n = st.n + 1
-    if st.n > 15 then st.fast = true end
-    return not st.fast
-end
-
--- args table: a[1] = self, a[2..] = call args. Mutates direction/ray in place.
-local function redirectCast(method, a)
-    if RAYCAST_METHODS[method] then
-        local origin, direction = a[2], a[3]
-        if origin and direction and isShotRay(origin, direction) then
-            local dir = aimDir(origin, direction)
-            if dir then a[3] = dir; S.hits.raycast = S.hits.raycast + 1; return true end
-        end
-    elseif RAY_METHODS[method] then
-        local ray = a[2]
-        if ray and ray.Origin and ray.Direction and isShotRay(ray.Origin, ray.Direction) then
-            local dir = aimDir(ray.Origin, ray.Direction)
-            if dir then a[2] = Ray.new(ray.Origin, dir); S.hits.raycast = S.hits.raycast + 1; return true end
-        end
-    elseif SPHERECAST_METHODS[method] then
-        local origin, direction = a[2], a[4]
-        if method == "Blockcast" and origin and origin.Position then origin = origin.Position end
-        if origin and direction and isShotRay(origin, direction) then
-            local dir = aimDir(origin, direction)
-            if dir then a[4] = dir; S.hits.raycast = S.hits.raycast + 1; return true end
-        end
-    end
-    return false
-end
-
--- RemoteEvent args rewrite: Vector3 / CFrame / Ray inside the aim cone -> aimed at the silent target
-local REMOTE_METHODS = { FireServer = true, InvokeServer = true, Fire = true }
-local pack = table.pack or function(...) return { n = select("#", ...), ... } end
-
-local function redirectRemoteArgs(a, n)
-    local pos = S.silent.pos
-    local cam = S.camRef
-    if not pos or not cam then return false end
-    local camPos = S.camCF and S.camCF.Position or cam.CFrame.Position
-    local look = S.camLook or cam.CFrame.LookVector
-    local fovCos = math.cos(math.rad(math.clamp(Cfg.silent_fov or 20, 0, 90) + 2))
-    local aimed = false
-    for i = 2, n do
-        local v = a[i]
-        local t = typeof(v)
-        if t == "Vector3" then
-            local mag = v.Magnitude
-            if mag > 0.01 then
-                local isDir = mag <= 4
-                local dir
-                if isDir then
-                    dir = v / mag
-                else
-                    local rel = v - camPos
-                    -- skip our own position / short local vectors
-                    if rel.Magnitude > 5 then dir = rel.Unit end
-                end
-                if dir and dir:Dot(look) >= fovCos then
-                    local toT = pos - (isDir and camPos or camPos)
-                    if toT.Magnitude > 0.01 then
-                        a[i] = isDir and (toT.Unit * mag) or pos
-                        aimed = true
-                    end
-                end
-            end
-        elseif t == "Ray" then
-            local d = v.Direction
-            local m = d.Magnitude
-            if m > 0.01 and (d / m):Dot(look) >= fovCos then
-                local toT = pos - v.Origin
-                if toT.Magnitude > 0.01 then
-                    a[i] = Ray.new(v.Origin, toT.Unit * m)
-                    aimed = true
-                end
-            end
-        end
-    end
-    if aimed then
-        S.hits.remote = S.hits.remote + 1
-        S.shotAt = os.clock()
-    end
-    return aimed
-end
-
-local function camRayResult(orig, ...)
-    local ok, ray = pcall(orig, ...)
-    if ok and ray and ray.Origin and ray.Direction then
-        local dir = aimDir(ray.Origin, ray.Direction)
-        if dir then S.hits.camray = S.hits.camray + 1; return Ray.new(ray.Origin, dir) end
-        return ray
-    end
+    local dir = aimedDir(origin, direction, e.part)
+    if not dir then return nil end
+    args[1] = RayNew(origin, dir)
+    S.hits.ray = S.hits.ray + 1
     return nil
 end
 
--- ============ hooks ============
+Hooks.FindPartOnRay = rayHook
+Hooks.FindPartOnRayWithIgnoreList = rayHook
+Hooks.FindPartOnRayWithWhitelist = rayHook
+
+local function cameraRayHook(args)
+    local cam = workspace.CurrentCamera
+    if not cam then return nil end
+    local e = silentTargetAt(cam.CFrame.Position)
+    if not e then return nil end
+    local dir = e.part.Position - cam.CFrame.Position
+    if dir.Magnitude < 0.01 then return nil end
+    S.hits.camray = S.hits.camray + 1
+    return { RayNew(cam.CFrame.Position, dir.Unit) }
+end
+
+Hooks.ScreenPointToRay = cameraRayHook
+Hooks.ViewportPointToRay = cameraRayHook
+
+local HOOKED_METHODS = {}
+for k in pairs(Hooks) do HOOKED_METHODS[k] = true end
+
+-- ============ hook installation ============
 local function installNamecall()
     local oldNamecall
-    oldNamecall = hookmetamethod(game, "__namecall", nc(function(self, ...)
-        if not active() or isCallerOurs() then return oldNamecall(self, ...) end
+    oldNamecall = hookmetamethod(game, "__namecall", nc(function(...)
+        if not Cfg.silent or isCallerOurs() then return oldNamecall(...) end
         local method = getnamecallmethod and getnamecallmethod()
-        if not method then return oldNamecall(self, ...) end
+        if not method or not HOOKED_METHODS[method] then return oldNamecall(...) end
+        if ignoredCaller() then return oldNamecall(...) end
 
-        if Cfg.silent_camray and (method == "ScreenPointToRay" or method == "ViewportPointToRay") and self == S.camRef then
-            local res = camRayResult(oldNamecall, self, ...)
-            if res then return res end
-            return oldNamecall(self, ...)
+        local self = ...
+        if (method == "ScreenPointToRay" or method == "ViewportPointToRay") and self ~= workspace.CurrentCamera then
+            return oldNamecall(...)
         end
-
-        if Cfg.silent_raycast and self == workspace and ANY_CAST[method] then
-            local a = { self, ... }
-            if redirectCast(method, a) then
-                return oldNamecall(unpack(a))
-            end
+        local args = { select(2, ...) }
+        local fn = Hooks[method]
+        local res = fn(args)
+        if res then return unpack(res) end
+        if method == "ScreenPointToRay" or method == "ViewportPointToRay" then
+            return oldNamecall(...)
         end
-
-        if Cfg.silent_remote and REMOTE_METHODS[method] then
-            local p = pack(...)
-            if redirectRemoteArgs(p, p.n) then
-                return oldNamecall(self, unpack(p, 1, p.n))
-            end
-            S.shotAt = os.clock() -- any outbound remote opens the shot window for camera.CFrame reads
-        end
-
-        return oldNamecall(self, ...)
+        return oldNamecall(self, unpack(args))
     end))
     S.oldNamecall = oldNamecall
 end
 
--- remember scripts that write camera.CFrame -> real camera controllers
+-- Ray.new hook: games that build the ray themselves then cast it
+local function installRayNew()
+    if type(hookfunction) ~= "function" then return end
+    pcall(function()
+        hookfunction(RayNew, nc(function(origin, direction)
+            if isCallerOurs() or not Cfg.silent then return RayNew(origin, direction) end
+            if ignoredCaller() then return RayNew(origin, direction) end
+            if typeof(origin) == "Vector3" and typeof(direction) == "Vector3" and plausibleShot(origin, direction) then
+                local e = silentTargetAt(origin)
+                if e then
+                    local dir = aimedDir(origin, direction, e.part)
+                    if dir then
+                        S.hits.rayfn = S.hits.rayfn + 1
+                        return RayNew(origin, dir)
+                    end
+                end
+            end
+            return RayNew(origin, direction)
+        end))
+    end)
+end
+
+-- track scripts that write camera.CFrame -> camera controller
 local function installNewindex()
     local oldNewIndex
     oldNewIndex = hookmetamethod(game, "__newindex", nc(function(self, key, value)
-        if key == "CFrame" and self == S.camRef and not isCallerOurs() then
-            local sc = callerScript()
-            if sc then S.camWriters[sc] = true end
+        if key == "CFrame" and self == workspace.CurrentCamera and not isCallerOurs() then
+            if type(getcallingscript) == "function" then
+                local ok, sc = pcall(getcallingscript)
+                if ok and sc then S.camWriters[sc] = true end
+            end
         end
         return oldNewIndex(self, key, value)
     end))
     S.oldNewIndex = oldNewIndex
 end
 
-local function installIndex()
-    local oldIndex
-    oldIndex = hookmetamethod(game, "__index", nc(function(self, key)
-        if active() and not isCallerOurs() then
-            -- 1. camera CFrame read: hand an aimed CFrame to non-controller scripts
-            if Cfg.silent_camcf and key == "CFrame" and self == S.camRef and S.camCF then
-                local sc = callerScript()
-                local allow
-                if sc then
-                    allow = shouldSpoofCam(sc)
-                else
-                    allow = inShotWindow()
-                end
-                if allow then
-                    local ok, aimed = pcall(CFrame.lookAt, S.camCF.Position, S.silent.pos)
-                    if ok and aimed then
-                        S.hits.camcf = S.hits.camcf + 1
-                        return aimed
-                    end
-                end
-            end
-
-            -- 2. camera ray methods grabbed as values: local f = camera.ViewportPointToRay; f(camera, x, y)
-            if Cfg.silent_camray and (key == "ScreenPointToRay" or key == "ViewportPointToRay") and self == S.camRef then
-                local orig = oldIndex(self, key)
-                if type(orig) == "function" then
-                    return nc(function(obj, ...)
-                        if active() and not isCallerOurs() then
-                            local res = camRayResult(orig, obj, ...)
-                            if res then return res end
-                        end
-                        return orig(obj, ...)
-                    end)
-                end
-            end
-
-            -- 3. workspace cast methods grabbed as values: local c = workspace.Raycast; c(workspace, ...)
-            if Cfg.silent_raycast and self == workspace and ANY_CAST[key] then
-                local orig = oldIndex(self, key)
-                if type(orig) == "function" then
-                    return nc(function(obj, ...)
-                        if active() and not isCallerOurs() then
-                            local a = { obj, ... }
-                            if redirectCast(key, a) then return orig(unpack(a)) end
-                        end
-                        return orig(obj, ...)
-                    end)
-                end
-            end
-
-            -- 4. Mouse.Hit / HitPosition / Target / UnitRay
-            if Cfg.silent_mouse then
-                local mouse = S.mouse
-                if mouse and self == mouse then
-                    if key == "Hit" then S.hits.mouse = S.hits.mouse + 1; return CFrame.new(S.silent.pos) end
-                    if key == "HitPosition" then S.hits.mouse = S.hits.mouse + 1; return S.silent.pos end
-                    if key == "Target" then S.hits.mouse = S.hits.mouse + 1; return S.silent.part end
-                    if key == "UnitRay" then
-                        local base = S.camCF and S.camCF.Position or S.silent.pos
-                        local dir = S.silent.pos - base
-                        if dir.Magnitude > 0.01 then
-                            S.hits.mouse = S.hits.mouse + 1
-                            return Ray.new(base, dir.Unit)
-                        end
-                    end
-                end
-            end
-        end
-        return oldIndex(self, key)
-    end))
-    S.oldIndex = oldIndex
-end
-
 local function installHooks()
     if S.hooked or not hookmetamethod then return end
     S.hooked = true
-    pcall(function() S.mouse = LP:GetMouse() end)
     pcall(function()
         local cam = workspace.CurrentCamera
         if cam then S.camRef = cam; S.camCF = cam.CFrame; S.camLook = cam.CFrame.LookVector end
     end)
-    pcall(installIndex)
     pcall(installNamecall)
     pcall(installNewindex)
+    pcall(installRayNew)
 end
 
 -- ============ camera aimbot ============
@@ -445,7 +360,7 @@ end
 
 local function camActive()
     if not Cfg.aimbot then return false end
-    local mode = Cfg.aimbot_mode or "Hold Key"
+    local mode = Cfg.aimbot_mode or "Always"
     if mode == "Always" then return true end
     if mode == "Toggle Key" then return S.cam.toggled end
     return S.cam.held
@@ -457,7 +372,7 @@ local function installInput()
     U.UIS.InputBegan:Connect(function(input, processed)
         if processed then return end
         if input.KeyCode == Cfg.aimbot_key then
-            if (Cfg.aimbot_mode or "Hold Key") == "Toggle Key" then
+            if (Cfg.aimbot_mode or "Always") == "Toggle Key" then
                 S.cam.toggled = not S.cam.toggled
             else
                 S.cam.held = true
@@ -471,13 +386,12 @@ local function installInput()
     end)
 end
 
--- full candidate scan for the camera aimbot: filters, FOV, priority, sticky
 local function pickAimTarget()
     local cam = workspace.CurrentCamera
     if not cam then return nil end
     local vp = cam.ViewportSize
     local center = Vector2.new(vp.X / 2, vp.Y / 2)
-    local radius = math.max(fovRadius(Cfg.aimbot_fov or 20), 1)
+    local radius = math.max(fovRadius(Cfg.aimbot_fov or 25), 1)
     local lpRoot = U.root(LP)
     if not lpRoot then return nil end
     local camPos = cam.CFrame.Position
@@ -512,7 +426,6 @@ local function pickAimTarget()
 
     if #list == 0 then return nil end
 
-    -- sticky: keep the current target while it is still valid
     if Cfg.aimbot_sticky and S.cam.char then
         for _, e in ipairs(list) do
             if e.char == S.cam.char then return e end
@@ -586,6 +499,7 @@ local function aimCamera(cam, targetPos, dt)
     cam.CFrame = cam.CFrame:Lerp(want, math.clamp(alpha, 0.001, 1))
 end
 
+-- ============ overlays ============
 local function overlays()
     if not Drawing then return end
     if not S.circle then
@@ -614,7 +528,7 @@ local function overlays()
         t.Transparency = 0.9
         S.lock = t
     end
-    local cam = S.camRef
+    local cam = workspace.CurrentCamera
     if not cam then return end
     local vp = cam.ViewportSize
     local center = Vector2.new(vp.X / 2, vp.Y / 2)
@@ -674,7 +588,7 @@ local function overlays()
             if locked then
                 local h = S.hits
                 lines[#lines + 1] = "SILENT LOCK · " .. tostring(S.silent.target.name)
-                    .. string.format(" [mouse %d ray %d cast %d cam %d rem %d]", h.mouse, h.camray, h.raycast, h.camcf, h.remote)
+                    .. string.format(" [cast %d ray %d cam %d rayfn %d]", h.raycast, h.ray, h.camray, h.rayfn)
             else
                 lines[#lines + 1] = "SILENT · no target"
             end
@@ -701,23 +615,15 @@ local function refresh(dt)
     S.camCF = cam.CFrame
     S.camLook = cam.CFrame.LookVector
 
-    -- silent aim target
+    -- silent aim: preview target for overlay (hooks pick their own target at call time)
     if Cfg.silent then
-        local t = pickTarget(Cfg.silent_hitbox, Cfg.silent_fov, Cfg.silent_wallcheck, Cfg.silent_team, Cfg.silent_targets)
-        if t then
-            local prev = S.silent.chosen
-            if not prev or prev.char ~= t.char then
-                S.silent.ok = (math.random(1, 100) <= (Cfg.silent_hitchance or 100))
-            end
-        end
-        S.silent.chosen = t
-        local use = (t and S.silent.ok) and t or nil
-        S.silent.target = use
-        S.silent.char = use and use.char or nil
-        S.silent.part = use and getPart(use.char, Cfg.silent_hitbox) or nil
-        S.silent.pos = S.silent.part and S.silent.part.Position or nil
+        local t = pickTarget(cam.CFrame.Position, Cfg.silent_hitbox, Cfg.silent_fov, Cfg.silent_wallcheck, Cfg.silent_team, Cfg.silent_targets)
+        S.silent.target = t
+        S.silent.char = t and t.char or nil
+        S.silent.part = t and t.part or nil
+        S.silent.pos = t and t.part and t.part.Position or nil
     else
-        S.silent.target, S.silent.char, S.silent.part, S.silent.pos, S.silent.chosen = nil, nil, nil, nil, nil
+        S.silent.target, S.silent.char, S.silent.part, S.silent.pos = nil, nil, nil, nil
     end
 
     -- camera aimbot
@@ -740,7 +646,6 @@ function Aim.Step(dt)
     overlays()
 end
 
--- current target info for the overlay
 function Aim.GetTarget()
     local ch = S.silent.char or S.cam.char
     if not ch then return nil end
@@ -780,7 +685,6 @@ function Aim.Cleanup()
     for _, o in ipairs({ S.circle, S.snap, S.camsnap, S.lock }) do
         if o and o.Remove then pcall(function() o:Remove() end) end
     end
-    if S.oldIndex then pcall(function() hookmetamethod(game, "__index", S.oldIndex) end) end
     if S.oldNamecall then pcall(function() hookmetamethod(game, "__namecall", S.oldNamecall) end) end
     if S.oldNewIndex then pcall(function() hookmetamethod(game, "__newindex", S.oldNewIndex) end) end
     pcall(function() U.RunService:UnbindFromRenderStep("ShizaAim") end)

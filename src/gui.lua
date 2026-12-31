@@ -1,4 +1,4 @@
--- Shiza v13 / gui — MaterialIcons icons, tween animations, minimal flat theme
+-- Shiza v14 / gui — MaterialIcons icons, tween animations, minimal flat theme
 
 local TS = game:GetService("TweenService")
 local UIS = game:GetService("UserInputService")
@@ -206,7 +206,7 @@ function Gui.new(cfg)
         Size = UDim2.new(0, 80, 0, 12),
         Position = UDim2.new(0, 83, 0, 27),
         BackgroundTransparency = 1,
-        Text = "v13",
+        Text = "v14",
         TextColor3 = C.dim,
         Font = Enum.Font.GothamBold,
         TextSize = 8,
