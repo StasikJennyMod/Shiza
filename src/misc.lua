@@ -58,6 +58,19 @@ function Misc.FlyStep(dt)
     hum.PlatformStand = true
 end
 
+function Misc.AutoRunStep()
+    if not Cfg.auto_run then return end
+    local hum = U.humanoid(LP)
+    local cam = workspace.CurrentCamera
+    if hum and cam then
+        local d = cam.CFrame.LookVector
+        d = Vector3.new(d.X, 0, d.Z)
+        if d.Magnitude > 0.01 then
+            pcall(function() hum:Move(d.Unit, true) end)
+        end
+    end
+end
+
 function Misc.NoclipStep()
     local ch = LP.Character
     if not ch then return end
@@ -147,7 +160,10 @@ end
 
 function Misc.Init(cfg)
     Cfg = cfg
-    U.RunService.RenderStepped:Connect(function(dt) Misc.FlyStep(dt) end)
+    U.RunService.RenderStepped:Connect(function(dt)
+        Misc.FlyStep(dt)
+        Misc.AutoRunStep()
+    end)
     U.RunService.Stepped:Connect(function()
         if Cfg.noclip then Misc.NoclipStep() end
     end)

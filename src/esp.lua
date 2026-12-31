@@ -1,4 +1,4 @@
--- Shiza v3 / esp (Drawing) + chams (Highlight)
+-- Shiza v5 / esp — Drawing boxes (full/corners), tracer, weapon, rainbow, chams
 
 local Util, Cfg = ...
 local U = Util
@@ -8,15 +8,20 @@ local HasDrawing = (Drawing ~= nil)
 local cache = {}
 local parentRef = U.uiParent()
 
-local function mkDr()
+local function newDr()
     if not HasDrawing then return nil end
     local o = {
         box = Drawing.new("Square"),
+        c1 = Drawing.new("Line"), c2 = Drawing.new("Line"),
+        c3 = Drawing.new("Line"), c4 = Drawing.new("Line"),
+        c5 = Drawing.new("Line"), c6 = Drawing.new("Line"),
+        c7 = Drawing.new("Line"), c8 = Drawing.new("Line"),
         fill = Drawing.new("Square"),
         hpback = Drawing.new("Square"),
         hpfill = Drawing.new("Square"),
         name = Drawing.new("Text"),
         dist = Drawing.new("Text"),
+        weapon = Drawing.new("Text"),
         tracer = Drawing.new("Line"),
         hl = nil,
     }
@@ -33,14 +38,21 @@ local function mkDr()
     o.dist.Outline = true
     o.dist.OutlineColor = Color3.fromRGB(0, 0, 0)
     o.dist.Size = 12
+    o.weapon.Center = true
+    o.weapon.Outline = true
+    o.weapon.OutlineColor = Color3.fromRGB(0, 0, 0)
+    o.weapon.Size = 12
     o.tracer.Thickness = 1
+    for i = 1, 8 do
+        local ln = o["c" .. i]
+        ln.Thickness = 1
+    end
     return o
 end
 
 local function mkHl()
     local h = Instance.new("Highlight")
     h.Name = U.tag("shz")
-    h.FillColor = Cfg.accent or Color3.fromRGB(255, 59, 92)
     h.FillTransparency = 0.55
     h.OutlineColor = Color3.fromRGB(255, 255, 255)
     h.OutlineTransparency = 0.35
@@ -50,8 +62,10 @@ local function mkHl()
     return h
 end
 
-local function visSet(d, v)
-    for _, o in pairs(d) do pcall(function() o.Visible = v end) end
+local function allOff(d, hideHl)
+    for k, o in pairs(d) do
+        if k ~= "hl" then pcall(function() o.Visible = false end) end
+    end
 end
 
 local function destroyEntry(plr)
@@ -59,9 +73,7 @@ local function destroyEntry(plr)
     if not e then return end
     if e.dr then
         for _, o in pairs(e.dr) do
-            if type(o) == "userdata" or type(o) == "table" then
-                pcall(function() if o.Remove then o:Remove() end end)
-            end
+            pcall(function() if o.Remove then o:Remove() end end)
         end
     end
     if e.hl then e.hl:Destroy() end
@@ -72,6 +84,12 @@ local Esp = {}
 
 function Esp.Init(cfg) Cfg = cfg end
 
+local function weaponOf(ch)
+    if not ch then return "" end
+    local t = ch:FindFirstChildOfClass("Tool")
+    return t and t.Name or ""
+end
+
 function Esp.Update()
     local cam = workspace.CurrentCamera
     if not cam then return end
@@ -79,7 +97,10 @@ function Esp.Update()
     local W, H = vp.X, vp.Y
     local lpRoot = U.root(LP)
     local lpPos = lpRoot and lpRoot.Position
-    local acc = Cfg.accent or Color3.fromRGB(255, 59, 92)
+    local baseAcc = Cfg.accent or Color3.fromRGB(175, 120, 255)
+    local rainbow = Cfg.esp_rainbow and Color3.fromHSV((tick() % 5) / 5, 0.65, 1) or nil
+    local acc = rainbow or baseAcc
+    local corners = Cfg.esp_box_style == "Corners"
 
     for plr in pairs(cache) do
         if not plr.Parent or not plr.Character then destroyEntry(plr) end
@@ -89,12 +110,10 @@ function Esp.Update()
         if plr ~= LP then
             local e = cache[plr]
             if not e then
-                e = { dr = mkDr(), hl = nil }
+                e = { dr = newDr(), hl = nil }
                 cache[plr] = e
             end
-            if not e.hl and (Cfg.esp_chams or not HasDrawing) then
-                e.hl = mkHl()
-            end
+            if not e.hl and (Cfg.esp_chams or not HasDrawing) then e.hl = mkHl() end
 
             local ch = plr.Character
             local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
@@ -103,9 +122,7 @@ function Esp.Update()
 
             local show = Cfg.esp and hrp ~= nil and head ~= nil and hum ~= nil and hum.Health > 0
             if show and U.sameTeam(plr) and not Cfg.esp_team then show = false end
-            if show and lpPos then
-                if (hrp.Position - lpPos).Magnitude > Cfg.esp_dist then show = false end
-            end
+            if show and lpPos and (hrp.Position - lpPos).Magnitude > Cfg.esp_dist then show = false end
 
             local rect
             if show then
@@ -126,29 +143,57 @@ function Esp.Update()
                 end
             end
 
+            local color = acc
+            local vis = false
+            if show and Cfg.esp_visible_color then
+                vis = U.visible(cam.CFrame.Position, head.Position)
+                if not vis then color = Color3.fromRGB(130, 134, 148) end
+            end
+
             if e.hl then
                 e.hl.Enabled = show and Cfg.esp_chams
                 e.hl.Adornee = show and ch or nil
-                e.hl.FillTransparency = 0.55
+                e.hl.FillColor = color
             end
 
             local dr = e.dr
             if dr then
                 if not show then
-                    visSet(dr, false)
+                    allOff(dr)
                 else
-                    dr.box.Visible = Cfg.esp_box
-                    if Cfg.esp_box then
+                    -- box / corners
+                    dr.box.Visible = Cfg.esp_box and not corners
+                    if dr.box.Visible then
                         dr.box.Position = Vector2.new(rect.x, rect.y)
                         dr.box.Size = Vector2.new(rect.w, rect.h)
-                        dr.box.Color = acc
+                        dr.box.Color = color
+                    end
+                    local cl = math.min(rect.w, rect.h) * 0.28
+                    for i = 1, 8 do
+                        dr["c" .. i].Visible = Cfg.esp_box and corners
+                    end
+                    if Cfg.esp_box and corners then
+                        local x, y, w, h = rect.x, rect.y, rect.w, rect.h
+                        local segs = {
+                            { x, y, x + cl, y }, { x, y, x, y + cl },             -- tl
+                            { x + w, y, x + w - cl, y }, { x + w, y, x + w, y + cl }, -- tr
+                            { x, y + h, x + cl, y + h }, { x, y + h, x, y + h - cl }, -- bl
+                            { x + w, y + h, x + w - cl, y + h }, { x + w, y + h, x + w, y + h - cl }, -- br
+                        }
+                        for i, s in ipairs(segs) do
+                            local ln = dr["c" .. i]
+                            ln.From = Vector2.new(s[1], s[2])
+                            ln.To = Vector2.new(s[3], s[4])
+                            ln.Color = color
+                        end
                     end
 
                     dr.fill.Visible = Cfg.esp_fill
                     if Cfg.esp_fill then
                         dr.fill.Position = Vector2.new(rect.x, rect.y)
                         dr.fill.Size = Vector2.new(rect.w, rect.h)
-                        dr.fill.Color = acc
+                        dr.fill.Color = color
+                        dr.fill.Transparency = 1 - (Cfg.esp_fill_trans / 100)
                     end
 
                     local pct = math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1)
@@ -169,7 +214,7 @@ function Esp.Update()
                     if Cfg.esp_name then
                         dr.name.Text = plr.Name
                         dr.name.Position = Vector2.new(rect.cx - #plr.Name * 3.4, rect.y - 15)
-                        dr.name.Color = Color3.fromRGB(255, 255, 255)
+                        dr.name.Color = color
                     end
 
                     dr.dist.Visible = Cfg.esp_distance
@@ -180,11 +225,19 @@ function Esp.Update()
                         dr.dist.Color = Color3.fromRGB(205, 208, 218)
                     end
 
+                    local wp = weaponOf(ch)
+                    dr.weapon.Visible = Cfg.esp_weapon and wp ~= ""
+                    if dr.weapon.Visible then
+                        dr.weapon.Text = wp
+                        dr.weapon.Position = Vector2.new(rect.cx, rect.y + rect.h + 15)
+                        dr.weapon.Color = Color3.fromRGB(205, 208, 218)
+                    end
+
                     dr.tracer.Visible = Cfg.esp_tracer
                     if Cfg.esp_tracer then
                         dr.tracer.From = Cfg.esp_tracer_bottom and Vector2.new(W / 2, H) or Vector2.new(W / 2, H / 2)
                         dr.tracer.To = Vector2.new(rect.cx, rect.cy)
-                        dr.tracer.Color = acc
+                        dr.tracer.Color = color
                     end
                 end
             end
