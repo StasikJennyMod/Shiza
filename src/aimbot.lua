@@ -1,4 +1,4 @@
--- Shiza v9 / aimbot: universal silent aim (mouse + camera ray + workspace raycast/ray hooks), camera aimbot, degree FOV (0..90)
+-- Shiza v10 / aimbot: universal silent aim (mouse, camera ray, camera CFrame read for non-camera scripts, workspace Raycast/FindPartOnRay*/Spherecast/Blockcast + method-value wrappers), camera aimbot, degree FOV (0..90)
 
 local Util, Cfg = ...
 local U = Util
@@ -6,20 +6,28 @@ local Players, LP = U.Players, U.LP
 
 local unpack = unpack or table.unpack
 local nc = newcclosure or function(f) return f end
-local typeof = typeof or type
 
 local Aim = {}
 local S = {
     silent = { target = nil, char = nil, part = nil, pos = nil, chosen = nil, ok = true },
     cam    = { target = nil, char = nil, part = nil, pos = nil },
     circle = nil, snap = nil, lock = nil,
-    oldIndex = nil, oldNamecall = nil, hooked = false,
+    oldIndex = nil, oldNamecall = nil, oldNewIndex = nil, hooked = false,
+    mouse = nil,
+    camRef = nil, camCF = nil, camLook = nil,
+    hits = { mouse = 0, camray = 0, raycast = 0, camcf = 0 },
+    camWriters = setmetatable({}, { __mode = "k" }),
+    reads = setmetatable({}, { __mode = "k" }),
 }
 
 -- workspace methods that carry a ballistic ray
 local RAYCAST_METHODS = { Raycast = true, RaycastCached = true }
 local RAY_METHODS = { FindPartOnRay = true, FindPartOnRayWithIgnoreList = true, FindPartOnRayWithWhitelist = true }
 local SPHERECAST_METHODS = { Spherecast = true, Blockcast = true }
+local ANY_CAST = {}
+for k in pairs(RAYCAST_METHODS) do ANY_CAST[k] = true end
+for k in pairs(RAY_METHODS) do ANY_CAST[k] = true end
+for k in pairs(SPHERECAST_METHODS) do ANY_CAST[k] = true end
 
 local function isAlive(model)
     if not model then return false end
@@ -121,73 +129,94 @@ local function isShotRay(origin, direction)
     if not origin or not direction then return false end
     local len = direction.Magnitude
     if not len or len < 8 then return false end
-    local cam = workspace.CurrentCamera
-    if not cam then return true end
-    local d = direction / len
-    local ok, dot = pcall(function() return d:Dot(cam.CFrame.LookVector) end)
-    if ok and dot ~= nil then return dot > 0.2 end
+    if S.camLook then
+        local ok, dot = pcall(function() return (direction / len):Dot(S.camLook) end)
+        if ok and dot ~= nil then return dot > 0.2 end
+    end
     return true
 end
 
+-- ============ camera CFrame read spoof ============
+-- Returns true if this caller script looks like weapon/game code rather than the camera controller.
+-- Camera controllers write camera.CFrame every frame (flagged in __newindex); per-frame readers are exempt too.
+local function callerScript()
+    if type(getcallingscript) ~= "function" then return nil end
+    local ok, sc = pcall(getcallingscript)
+    if ok then return sc end
+    return nil
+end
+
+local function shouldSpoofCam(sc)
+    if not sc then return false end
+    if S.camWriters[sc] then return false end
+    local now = os.clock()
+    local st = S.reads[sc]
+    if not st then
+        st = { t0 = now, n = 0, fast = false }
+        S.reads[sc] = st
+    end
+    if now - st.t0 > 0.5 then
+        st.n = 0
+        st.t0 = now
+    end
+    st.n = st.n + 1
+    if st.n > 15 then st.fast = true end
+    return not st.fast
+end
+
+-- args table: a[1] = self, a[2..] = call args. Mutates direction/ray in place.
+local function redirectCast(method, a)
+    if RAYCAST_METHODS[method] then
+        local origin, direction = a[2], a[3]
+        if origin and direction and isShotRay(origin, direction) then
+            local dir = aimDir(origin, direction)
+            if dir then a[3] = dir; S.hits.raycast = S.hits.raycast + 1; return true end
+        end
+    elseif RAY_METHODS[method] then
+        local ray = a[2]
+        if ray and ray.Origin and ray.Direction and isShotRay(ray.Origin, ray.Direction) then
+            local dir = aimDir(ray.Origin, ray.Direction)
+            if dir then a[2] = Ray.new(ray.Origin, dir); S.hits.raycast = S.hits.raycast + 1; return true end
+        end
+    elseif SPHERECAST_METHODS[method] then
+        local origin, direction = a[2], a[4]
+        if method == "Blockcast" and origin and origin.Position then origin = origin.Position end
+        if origin and direction and isShotRay(origin, direction) then
+            local dir = aimDir(origin, direction)
+            if dir then a[4] = dir; S.hits.raycast = S.hits.raycast + 1; return true end
+        end
+    end
+    return false
+end
+
+local function camRayResult(orig, ...)
+    local ok, ray = pcall(orig, ...)
+    if ok and ray and ray.Origin and ray.Direction then
+        local dir = aimDir(ray.Origin, ray.Direction)
+        if dir then S.hits.camray = S.hits.camray + 1; return Ray.new(ray.Origin, dir) end
+        return ray
+    end
+    return nil
+end
+
 -- ============ hooks ============
--- workspace:Raycast / FindPartOnRay* / Spherecast / Blockcast  +  camera:ScreenPointToRay / ViewportPointToRay
 local function installNamecall()
     local oldNamecall
     oldNamecall = hookmetamethod(game, "__namecall", nc(function(self, ...)
-        if not active() or isCallerOurs() then
-            return oldNamecall(self, ...)
-        end
+        if not active() or isCallerOurs() then return oldNamecall(self, ...) end
         local method = getnamecallmethod and getnamecallmethod()
         if not method then return oldNamecall(self, ...) end
 
-        -- camera rays (mouse / touch -> 3D)
-        if Cfg.silent_camray and (method == "ScreenPointToRay" or method == "ViewportPointToRay") then
-            local cam = workspace.CurrentCamera
-            if cam and self == cam then
-                local ok, ray = pcall(oldNamecall, self, ...)
-                if ok and ray and ray.Origin and ray.Direction then
-                    local dir = aimDir(ray.Origin, ray.Direction)
-                    if dir then return Ray.new(ray.Origin, dir) end
-                    return ray
-                end
-                return oldNamecall(self, ...)
-            end
+        if Cfg.silent_camray and (method == "ScreenPointToRay" or method == "ViewportPointToRay") and self == S.camRef then
+            local res = camRayResult(oldNamecall, self, ...)
+            if res then return res end
+            return oldNamecall(self, ...)
         end
 
-        -- workspace raycasts: hitscan bullets, projectile spawn rays, melee hitboxes
-        if Cfg.silent_raycast and self == workspace then
-            if RAYCAST_METHODS[method] then
-                local args = { ... }
-                local origin, direction = args[1], args[2]
-                if origin and direction and isShotRay(origin, direction) then
-                    local dir = aimDir(origin, direction)
-                    if dir then
-                        args[2] = dir
-                        return oldNamecall(self, unpack(args))
-                    end
-                end
-            elseif RAY_METHODS[method] then
-                local args = { ... }
-                local ray = args[1]
-                if ray and ray.Origin and ray.Direction and isShotRay(ray.Origin, ray.Direction) then
-                    local dir = aimDir(ray.Origin, ray.Direction)
-                    if dir then
-                        args[1] = Ray.new(ray.Origin, dir)
-                        return oldNamecall(self, unpack(args))
-                    end
-                end
-            elseif SPHERECAST_METHODS[method] then
-                local args = { ... }
-                local direction = args[3]
-                local origin = args[1]
-                if method == "Blockcast" and origin and origin.Position then origin = origin.Position end
-                if origin and direction and isShotRay(origin, direction) then
-                    local dir = aimDir(origin, direction)
-                    if dir then
-                        args[3] = dir
-                        return oldNamecall(self, unpack(args))
-                    end
-                end
+        if Cfg.silent_raycast and self == workspace and ANY_CAST[method] then
+            local a = { self, ... }
+            if redirectCast(method, a) then
+                return oldNamecall(unpack(a))
             end
         end
 
@@ -196,24 +225,78 @@ local function installNamecall()
     S.oldNamecall = oldNamecall
 end
 
--- Mouse.Hit / HitPosition / Target / UnitRay
+-- remember scripts that write camera.CFrame -> real camera controllers
+local function installNewindex()
+    local oldNewIndex
+    oldNewIndex = hookmetamethod(game, "__newindex", nc(function(self, key, value)
+        if key == "CFrame" and self == S.camRef and not isCallerOurs() then
+            local sc = callerScript()
+            if sc then S.camWriters[sc] = true end
+        end
+        return oldNewIndex(self, key, value)
+    end))
+    S.oldNewIndex = oldNewIndex
+end
+
 local function installIndex()
     local oldIndex
     oldIndex = hookmetamethod(game, "__index", nc(function(self, key)
-        if Cfg.silent_mouse and active() and not isCallerOurs() then
-            local mouse = S.mouse
-            if not mouse then
-                pcall(function() mouse = LP:GetMouse(); S.mouse = mouse end)
+        if active() and not isCallerOurs() then
+            -- 1. camera CFrame read: hand an aimed CFrame to non-controller scripts
+            if Cfg.silent_camcf and key == "CFrame" and self == S.camRef and S.camCF then
+                local sc = callerScript()
+                if sc and shouldSpoofCam(sc) then
+                    local ok, aimed = pcall(CFrame.lookAt, S.camCF.Position, S.silent.pos)
+                    if ok and aimed then
+                        S.hits.camcf = S.hits.camcf + 1
+                        return aimed
+                    end
+                end
             end
-            if mouse and self == mouse then
-                if key == "Hit" then return CFrame.new(S.silent.pos) end
-                if key == "HitPosition" then return S.silent.pos end
-                if key == "Target" then return S.silent.part end
-                if key == "UnitRay" then
-                    local cam = workspace.CurrentCamera
-                    local origin = cam and cam.CFrame.Position or S.silent.pos
-                    local dir = S.silent.pos - origin
-                    if dir.Magnitude > 0.01 then return Ray.new(origin, dir.Unit) end
+
+            -- 2. camera ray methods grabbed as values: local f = camera.ViewportPointToRay; f(camera, x, y)
+            if Cfg.silent_camray and (key == "ScreenPointToRay" or key == "ViewportPointToRay") and self == S.camRef then
+                local orig = oldIndex(self, key)
+                if type(orig) == "function" then
+                    return nc(function(obj, ...)
+                        if active() and not isCallerOurs() then
+                            local res = camRayResult(orig, obj, ...)
+                            if res then return res end
+                        end
+                        return orig(obj, ...)
+                    end)
+                end
+            end
+
+            -- 3. workspace cast methods grabbed as values: local c = workspace.Raycast; c(workspace, ...)
+            if Cfg.silent_raycast and self == workspace and ANY_CAST[key] then
+                local orig = oldIndex(self, key)
+                if type(orig) == "function" then
+                    return nc(function(obj, ...)
+                        if active() and not isCallerOurs() then
+                            local a = { obj, ... }
+                            if redirectCast(key, a) then return orig(unpack(a)) end
+                        end
+                        return orig(obj, ...)
+                    end)
+                end
+            end
+
+            -- 4. Mouse.Hit / HitPosition / Target / UnitRay
+            if Cfg.silent_mouse then
+                local mouse = S.mouse
+                if mouse and self == mouse then
+                    if key == "Hit" then S.hits.mouse = S.hits.mouse + 1; return CFrame.new(S.silent.pos) end
+                    if key == "HitPosition" then S.hits.mouse = S.hits.mouse + 1; return S.silent.pos end
+                    if key == "Target" then S.hits.mouse = S.hits.mouse + 1; return S.silent.part end
+                    if key == "UnitRay" then
+                        local base = S.camCF and S.camCF.Position or S.silent.pos
+                        local dir = S.silent.pos - base
+                        if dir.Magnitude > 0.01 then
+                            S.hits.mouse = S.hits.mouse + 1
+                            return Ray.new(base, dir.Unit)
+                        end
+                    end
                 end
             end
         end
@@ -226,8 +309,13 @@ local function installHooks()
     if S.hooked or not hookmetamethod then return end
     S.hooked = true
     pcall(function() S.mouse = LP:GetMouse() end)
+    pcall(function()
+        local cam = workspace.CurrentCamera
+        if cam then S.camRef = cam; S.camCF = cam.CFrame; S.camLook = cam.CFrame.LookVector end
+    end)
     pcall(installIndex)
     pcall(installNamecall)
+    pcall(installNewindex)
 end
 
 local function overlays()
@@ -253,7 +341,7 @@ local function overlays()
         t.Transparency = 0.9
         S.lock = t
     end
-    local cam = workspace.CurrentCamera
+    local cam = S.camRef
     if not cam then return end
     local vp = cam.ViewportSize
     local acc = Cfg.accent or Color3.fromRGB(175, 120, 255)
@@ -289,8 +377,10 @@ local function overlays()
     local showLock = (Cfg.silent and Cfg.silent_show_fov) and true or false
     txt.Visible = showLock
     if showLock then
+        local h = S.hits
+        local counters = string.format(" [mouse %d ray %d cast %d cam %d]", h.mouse, h.camray, h.raycast, h.camcf)
         if locked then
-            txt.Text = "SILENT LOCK · " .. tostring(S.silent.target.name)
+            txt.Text = "SILENT LOCK · " .. tostring(S.silent.target.name) .. counters
             txt.Color = Color3.fromRGB(120, 255, 150)
         else
             txt.Text = "SILENT · no target"
@@ -303,6 +393,9 @@ end
 local function refresh()
     local cam = workspace.CurrentCamera
     if not cam then return end
+    S.camRef = cam
+    S.camCF = cam.CFrame
+    S.camLook = cam.CFrame.LookVector
 
     -- silent aim target
     if Cfg.silent then
@@ -381,6 +474,7 @@ function Aim.Cleanup()
     end
     if S.oldIndex then pcall(function() hookmetamethod(game, "__index", S.oldIndex) end) end
     if S.oldNamecall then pcall(function() hookmetamethod(game, "__namecall", S.oldNamecall) end) end
+    if S.oldNewIndex then pcall(function() hookmetamethod(game, "__newindex", S.oldNewIndex) end) end
 end
 
 return Aim

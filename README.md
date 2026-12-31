@@ -1,4 +1,4 @@
-# ShizaHub v9 — DEGRADE (Roblox / Delta Mobile)
+# ShizaHub v10 — DEGRADE (Roblox / Delta Mobile)
 
 ```lua
 loadstring(game:HttpGet("https://raw.githubusercontent.com/StasikJennyMod/Shiza/refs/heads/main/ShizaClient.lua"))()
@@ -20,7 +20,7 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/StasikJennyMod/Shiza/
 
 **Combat** — разделы как в Atlas:
 - **SILENT AIM** — тумблер, кнопка, FOV `0–90°`, Show FOV Circle, Snapline
-- **HOOKS** — Hook: Mouse, Hook: Camera Ray, Hook: Raycast (каждый путь перехвата отключается отдельно)
+- **HOOKS** — Hook: Mouse, Hook: Camera Ray, Hook: Raycast, Hook: Camera CFrame (каждый путь перехвата отключается отдельно)
 - **TARGETS** — Target Mode (Players / Players+NPCs), Hitbox (Head/HRP/UpperTorso/LowerTorso), Hit Chance
 - **FILTERS** — Wall Check, Team Check
 - **AIMBOT · CAMERA** — тумблер, кнопка, FOV `0–90°`, Smoothness, Show Aimbot FOV
@@ -40,9 +40,9 @@ ShizaClient.lua   лоадер
 src/init.lua      сборка GUI + модулей + HUD-циклы
 src/config.lua    Cfg (speed_level 1..10, spider, spider_key G, spider_speed 24)
 src/util.lua      хелперы, safe uiParent, raycast, теги
-src/gui.lua       UI-либа v9
+src/gui.lua       UI-либа v10
 src/esp.lua       ESP Drawing (full/corners), tracer, weapon, rainbow, chams
-src/aimbot.lua    universal silent aim: __index — Mouse.Hit/HitPosition/Target/UnitRay; __namecall — Camera:ScreenPointToRay/ViewportPointToRay, workspace:Raycast/RaycastCached/FindPartOnRay/FindPartOnRayWithIgnoreList/FindPartOnRayWithWhitelist/Spherecast/Blockcast (направление луча переводится на цель, длина сохраняется; короткие лучи <8 и лучи мимо взгляда камеры dot<0.2 не трогаются); индикатор SILENT LOCK у круга (зелёный круг + текст когда цель есть); camera aimbot, FOV 0–90° в пикселях от FieldOfView камеры
+src/aimbot.lua    universal silent aim: __index — Mouse.Hit/HitPosition/Target/UnitRay, Camera.CFrame для не-камерных скриптов (контроллер камеры опознаётся по записи camera.CFrame в __newindex + порог частых чтений >15 за 0.5с), обёртки методов-значений (camera.ViewportPointToRay / workspace.Raycast, вызванных не через ':'); __namecall — Camera:ScreenPointToRay/ViewportPointToRay, workspace:Raycast/RaycastCached/FindPartOnRay/FindPartOnRayWithIgnoreList/FindPartOnRayWithWhitelist/Spherecast/Blockcast (луч на цель, длина сохраняется; <8 стадов и dot<0.2 не трогаются); счётчики срабатываний в подписи SILENT LOCK [mouse/ray/cast/cam]; camera aimbot, FOV 0–90°
 src/misc.lua      fly/speed/noclip/infjump/autorun/tp/anti-afk/fps/rejoin/hop
 src/world.lua     fullbright, nofog, fov
 src/stats.lua     fps/ping метры
