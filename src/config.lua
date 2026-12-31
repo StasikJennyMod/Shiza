@@ -37,6 +37,7 @@ local Cfg = {
     silent_camray = true,        -- hook Camera:ScreenPointToRay / ViewportPointToRay
     silent_raycast = true,       -- hook workspace:Raycast / FindPartOnRay* / Spherecast / Blockcast
     silent_camcf = true,         -- spoof Camera.CFrame read for non-camera scripts (aim direction from camera)
+    silent_remote = true,        -- rewrite RemoteEvent FireServer/InvokeServer Vector3/CFrame/Ray args inside the aim cone
 
     -- AIMBOT (camera, FOV in degrees, 0..90)
     aimbot = false,
@@ -49,10 +50,10 @@ local Cfg = {
     aimbot_targets = "Players",
     aimbot_show_fov = true,
     aimbot_show_snap = true,
-    aimbot_mode = "Hold Key",     -- Always | Hold Key | Toggle Key
+    aimbot_mode = "Always",       -- Always | Hold Key | Toggle Key
     aimbot_priority = "Crosshair", -- Crosshair | Distance | Health
     aimbot_sticky = true,
-    aimbot_prediction = true,
+    aimbot_prediction = false,
     aimbot_lead = 1,              -- ping multiplier 0..3
     aimbot_style = "Ease",        -- Ease | Linear | Humanized
     aimbot_jitter = 0,            -- degrees offset added to aim point

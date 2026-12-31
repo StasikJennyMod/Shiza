@@ -1,4 +1,4 @@
--- Shiza v11 / aimbot: universal silent aim + full camera aimbot (activation modes, priority, sticky, prediction/lead, styles, jitter, hitbox fallback)
+-- Shiza v12 / aimbot: universal silent aim + full camera aimbot (activation modes, priority, sticky, prediction/lead, styles, jitter, hitbox fallback)
 
 local Util, Cfg = ...
 local U = Util
@@ -17,7 +17,8 @@ local S = {
     inputHooked = false,
     mouse = nil,
     camRef = nil, camCF = nil, camLook = nil,
-    hits = { mouse = 0, camray = 0, raycast = 0, camcf = 0 },
+    hits = { mouse = 0, camray = 0, raycast = 0, camcf = 0, remote = 0 },
+    shotAt = -1,
     camWriters = setmetatable({}, { __mode = "k" }),
     reads = setmetatable({}, { __mode = "k" }),
 }
@@ -153,6 +154,11 @@ local function callerScript()
     return nil
 end
 
+-- 0.12s window after an outbound remote: any script reading camera.CFrame then gets the aimed CFrame
+local function inShotWindow()
+    return (os.clock() - (S.shotAt or -1)) < 0.12
+end
+
 local function shouldSpoofCam(sc)
     if not sc then return false end
     if S.camWriters[sc] then return false end
@@ -196,6 +202,65 @@ local function redirectCast(method, a)
     return false
 end
 
+-- RemoteEvent args rewrite: Vector3 / CFrame / Ray inside the aim cone -> aimed at the silent target
+local REMOTE_METHODS = { FireServer = true, InvokeServer = true, Fire = true }
+local pack = table.pack or function(...) return { n = select("#", ...), ... } end
+
+local function redirectRemoteArgs(a, n)
+    local pos = S.silent.pos
+    local cam = S.camRef
+    if not pos or not cam then return false end
+    local camPos = S.camCF and S.camCF.Position or cam.CFrame.Position
+    local look = S.camLook or cam.CFrame.LookVector
+    local fovCos = math.cos(math.rad(math.clamp(Cfg.silent_fov or 20, 0, 90) + 5))
+    local aimed = false
+    for i = 2, n do
+        local v = a[i]
+        local t = typeof(v)
+        if t == "Vector3" then
+            local mag = v.Magnitude
+            if mag > 0.01 then
+                local isDir = mag <= 4
+                local dir
+                if isDir then
+                    dir = v / mag
+                else
+                    local rel = v - camPos
+                    if rel.Magnitude > 0.01 then dir = rel.Unit end
+                end
+                if dir and dir:Dot(look) >= fovCos then
+                    local toT = pos - (isDir and camPos or camPos)
+                    if toT.Magnitude > 0.01 then
+                        a[i] = isDir and (toT.Unit * mag) or pos
+                        aimed = true
+                    end
+                end
+            end
+        elseif t == "CFrame" then
+            local rel = v.Position - camPos
+            if rel.Magnitude > 0.01 and rel.Unit:Dot(look) >= fovCos then
+                local ok, cf = pcall(CFrame.lookAt, v.Position, pos)
+                if ok and cf then a[i] = cf; aimed = true end
+            end
+        elseif t == "Ray" then
+            local d = v.Direction
+            local m = d.Magnitude
+            if m > 0.01 and (d / m):Dot(look) >= fovCos then
+                local toT = pos - v.Origin
+                if toT.Magnitude > 0.01 then
+                    a[i] = Ray.new(v.Origin, toT.Unit * m)
+                    aimed = true
+                end
+            end
+        end
+    end
+    if aimed then
+        S.hits.remote = S.hits.remote + 1
+        S.shotAt = os.clock()
+    end
+    return aimed
+end
+
 local function camRayResult(orig, ...)
     local ok, ray = pcall(orig, ...)
     if ok and ray and ray.Origin and ray.Direction then
@@ -227,6 +292,14 @@ local function installNamecall()
             end
         end
 
+        if Cfg.silent_remote and REMOTE_METHODS[method] then
+            local p = pack(...)
+            if redirectRemoteArgs(p, p.n) then
+                return oldNamecall(self, unpack(p, 1, p.n))
+            end
+            S.shotAt = os.clock() -- any outbound remote opens the shot window for camera.CFrame reads
+        end
+
         return oldNamecall(self, ...)
     end))
     S.oldNamecall = oldNamecall
@@ -252,7 +325,13 @@ local function installIndex()
             -- 1. camera CFrame read: hand an aimed CFrame to non-controller scripts
             if Cfg.silent_camcf and key == "CFrame" and self == S.camRef and S.camCF then
                 local sc = callerScript()
-                if sc and shouldSpoofCam(sc) then
+                local allow
+                if sc then
+                    allow = shouldSpoofCam(sc)
+                else
+                    allow = inShotWindow()
+                end
+                if allow then
                     local ok, aimed = pcall(CFrame.lookAt, S.camCF.Position, S.silent.pos)
                     if ok and aimed then
                         S.hits.camcf = S.hits.camcf + 1
@@ -583,7 +662,7 @@ local function overlays()
             if locked then
                 local h = S.hits
                 lines[#lines + 1] = "SILENT LOCK · " .. tostring(S.silent.target.name)
-                    .. string.format(" [mouse %d ray %d cast %d cam %d]", h.mouse, h.camray, h.raycast, h.camcf)
+                    .. string.format(" [mouse %d ray %d cast %d cam %d rem %d]", h.mouse, h.camray, h.raycast, h.camcf, h.remote)
             else
                 lines[#lines + 1] = "SILENT · no target"
             end
@@ -673,7 +752,16 @@ function Aim.Init(cfg)
     Cfg = cfg
     installHooks()
     installInput()
-    U.RunService.RenderStepped:Connect(function(dt) Aim.Step(dt) end)
+    local bound = pcall(function()
+        local prio = 201
+        if Enum and Enum.RenderPriority and Enum.RenderPriority.Camera then
+            prio = Enum.RenderPriority.Camera.Value + 1
+        end
+        U.RunService:BindToRenderStep("ShizaAim", prio, function(dt) Aim.Step(dt) end)
+    end)
+    if not bound then
+        U.RunService.RenderStepped:Connect(function(dt) Aim.Step(dt) end)
+    end
 end
 
 function Aim.Cleanup()
@@ -683,6 +771,7 @@ function Aim.Cleanup()
     if S.oldIndex then pcall(function() hookmetamethod(game, "__index", S.oldIndex) end) end
     if S.oldNamecall then pcall(function() hookmetamethod(game, "__namecall", S.oldNamecall) end) end
     if S.oldNewIndex then pcall(function() hookmetamethod(game, "__newindex", S.oldNewIndex) end) end
+    pcall(function() U.RunService:UnbindFromRenderStep("ShizaAim") end)
 end
 
 return Aim
