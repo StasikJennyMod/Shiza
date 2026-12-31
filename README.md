@@ -1,4 +1,4 @@
-# ShizaHub v10 — DEGRADE (Roblox / Delta Mobile)
+# ShizaHub v11 — DEGRADE (Roblox / Delta Mobile)
 
 ```lua
 loadstring(game:HttpGet("https://raw.githubusercontent.com/StasikJennyMod/Shiza/refs/heads/main/ShizaClient.lua"))()
@@ -23,7 +23,7 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/StasikJennyMod/Shiza/
 - **HOOKS** — Hook: Mouse, Hook: Camera Ray, Hook: Raycast, Hook: Camera CFrame (каждый путь перехвата отключается отдельно)
 - **TARGETS** — Target Mode (Players / Players+NPCs), Hitbox (Head/HRP/UpperTorso/LowerTorso), Hit Chance
 - **FILTERS** — Wall Check, Team Check
-- **AIMBOT · CAMERA** — тумблер, кнопка, FOV `0–90°`, Smoothness, Show Aimbot FOV
+- **AIMBOT · CAMERA** — тумблер, Activation (Hold Key / Toggle Key / Always), кнопка, FOV `0–90°`, Smoothness, Aim Style (Ease / Linear / Humanized), Priority (Crosshair / Distance / Health), Sticky Target, Prediction (Lead) + Lead Mult, Jitter `0–5°`, Max Distance `100–1500`, Show Aimbot FOV, Aimbot Snapline
 
 **Visuals** — ESP Master, Boxes, Box Style (Full/Corners), Box Fill, Fill Transparency, Names, Distance, Weapon, Health Bar, Tracers (+from bottom), Chams, Rainbow, Visible Color, Show Team, Max Distance.
 
@@ -40,9 +40,9 @@ ShizaClient.lua   лоадер
 src/init.lua      сборка GUI + модулей + HUD-циклы
 src/config.lua    Cfg (speed_level 1..10, spider, spider_key G, spider_speed 24)
 src/util.lua      хелперы, safe uiParent, raycast, теги
-src/gui.lua       UI-либа v10
+src/gui.lua       UI-либа v11
 src/esp.lua       ESP Drawing (full/corners), tracer, weapon, rainbow, chams
-src/aimbot.lua    universal silent aim: __index — Mouse.Hit/HitPosition/Target/UnitRay, Camera.CFrame для не-камерных скриптов (контроллер камеры опознаётся по записи camera.CFrame в __newindex + порог частых чтений >15 за 0.5с), обёртки методов-значений (camera.ViewportPointToRay / workspace.Raycast, вызванных не через ':'); __namecall — Camera:ScreenPointToRay/ViewportPointToRay, workspace:Raycast/RaycastCached/FindPartOnRay/FindPartOnRayWithIgnoreList/FindPartOnRayWithWhitelist/Spherecast/Blockcast (луч на цель, длина сохраняется; <8 стадов и dot<0.2 не трогаются); счётчики срабатываний в подписи SILENT LOCK [mouse/ray/cast/cam]; camera aimbot, FOV 0–90°
+src/aimbot.lua    universal silent aim: __index — Mouse.Hit/HitPosition/Target/UnitRay, Camera.CFrame для не-камерных скриптов (контроллер камеры опознаётся по записи camera.CFrame в __newindex + порог частых чтений >15 за 0.5с), обёртки методов-значений (camera.ViewportPointToRay / workspace.Raycast, вызванных не через ':'); __namecall — Camera:ScreenPointToRay/ViewportPointToRay, workspace:Raycast/RaycastCached/FindPartOnRay/FindPartOnRayWithIgnoreList/FindPartOnRayWithWhitelist/Spherecast/Blockcast (луч на цель, длина сохраняется; <8 стадов и dot<0.2 не трогаются); счётчики срабатываний в подписи SILENT LOCK [mouse/ray/cast/cam]; camera aimbot: режимы Hold/Toggle/Always, выбор цели по приоритету (Crosshair/Distance/Health), sticky-таргет, предикция с учётом пинга (Stats DataPing, AssemblyLinearVelocity), стили доводки Ease (с замедлением у цели)/Linear/Humanized (рандом), jitter в градусах, FOV 0–90°
 src/misc.lua      fly/speed/noclip/infjump/autorun/tp/anti-afk/fps/rejoin/hop
 src/world.lua     fullbright, nofog, fov
 src/stats.lua     fps/ping метры

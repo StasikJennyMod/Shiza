@@ -41,13 +41,22 @@ local Cfg = {
     -- AIMBOT (camera, FOV in degrees, 0..90)
     aimbot = false,
     aimbot_key = Enum.KeyCode.E,
-    aimbot_fov = 20,
-    aimbot_smooth = 0.22,
+    aimbot_fov = 25,
+    aimbot_smooth = 0.35,
     aimbot_hitbox = "Head",
     aimbot_wallcheck = false,
     aimbot_team = false,
     aimbot_targets = "Players",
     aimbot_show_fov = true,
+    aimbot_show_snap = true,
+    aimbot_mode = "Hold Key",     -- Always | Hold Key | Toggle Key
+    aimbot_priority = "Crosshair", -- Crosshair | Distance | Health
+    aimbot_sticky = true,
+    aimbot_prediction = true,
+    aimbot_lead = 1,              -- ping multiplier 0..3
+    aimbot_style = "Ease",        -- Ease | Linear | Humanized
+    aimbot_jitter = 0,            -- degrees offset added to aim point
+    aimbot_maxdist = 800,
 
     -- WORLD
     fullbright = false,

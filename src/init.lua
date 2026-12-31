@@ -31,7 +31,7 @@ local stFps = Win:Stat(th, "FPS", "60")
 local stPing = Win:Stat(th, "Ping", "0 ms")
 local stRange = Win:Stat(th, "FPS range", "min 0 · avg 0 · max 0")
 local stExec = Win:Stat(th, "Executor", "Delta")
-local stBuild = Win:Stat(th, "Build", "v10")
+local stBuild = Win:Stat(th, "Build", "v11")
 
 Win:Section(th, "Current game")
 local stGame = Win:Stat(th, "Game", tostring(game.Name))
@@ -84,10 +84,19 @@ end)
 
 Win:Section(tc, "Aimbot · Camera")
 local wgAimbot = Win:Toggle(tc, "Aimbot", Cfg.aimbot, function(v) Cfg.aimbot = v end)
+Win:Dropdown(tc, "Activation", { "Hold Key", "Toggle Key", "Always" }, Cfg.aimbot_mode, function(v) Cfg.aimbot_mode = v end)
 Win:Keybind(tc, "Aimbot Key", Cfg.aimbot_key, function(k) Cfg.aimbot_key = k end)
 Win:Slider(tc, "Aimbot FOV (°)", Cfg.aimbot_fov, 0, 90, function(v) Cfg.aimbot_fov = v end)
 Win:Slider(tc, "Smoothness", Cfg.aimbot_smooth, 0.01, 1, function(v) Cfg.aimbot_smooth = v end)
+Win:Dropdown(tc, "Aim Style", { "Ease", "Linear", "Humanized" }, Cfg.aimbot_style, function(v) Cfg.aimbot_style = v end)
+Win:Dropdown(tc, "Priority", { "Crosshair", "Distance", "Health" }, Cfg.aimbot_priority, function(v) Cfg.aimbot_priority = v end)
+Win:Toggle(tc, "Sticky Target", Cfg.aimbot_sticky, function(v) Cfg.aimbot_sticky = v end)
+Win:Toggle(tc, "Prediction (Lead)", Cfg.aimbot_prediction, function(v) Cfg.aimbot_prediction = v end)
+Win:Slider(tc, "Lead Mult", Cfg.aimbot_lead, 0, 3, function(v) Cfg.aimbot_lead = v end)
+Win:Slider(tc, "Jitter (°)", Cfg.aimbot_jitter, 0, 5, function(v) Cfg.aimbot_jitter = v end)
+Win:Slider(tc, "Max Distance", Cfg.aimbot_maxdist, 100, 1500, function(v) Cfg.aimbot_maxdist = v end)
 Win:Toggle(tc, "Show Aimbot FOV", Cfg.aimbot_show_fov, function(v) Cfg.aimbot_show_fov = v end)
+Win:Toggle(tc, "Aimbot Snapline", Cfg.aimbot_show_snap, function(v) Cfg.aimbot_show_snap = v end)
 
 -- ================= VISUALS =================
 local tv = Win:Tab("Visuals", "everything you can see")
@@ -255,7 +264,7 @@ UIS.InputBegan:Connect(function(input, processed)
     if k == Cfg.silent_key then
         Cfg.silent = not Cfg.silent
         wgSilent.set(Cfg.silent)
-    elseif k == Cfg.aimbot_key then
+    elseif k == Cfg.aimbot_key and (Cfg.aimbot_mode or "Hold Key") == "Always" then
         Cfg.aimbot = not Cfg.aimbot
         wgAimbot.set(Cfg.aimbot)
     elseif k == Cfg.fly_key then

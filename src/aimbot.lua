@@ -1,4 +1,4 @@
--- Shiza v10 / aimbot: universal silent aim (mouse, camera ray, camera CFrame read for non-camera scripts, workspace Raycast/FindPartOnRay*/Spherecast/Blockcast + method-value wrappers), camera aimbot, degree FOV (0..90)
+-- Shiza v11 / aimbot: universal silent aim + full camera aimbot (activation modes, priority, sticky, prediction/lead, styles, jitter, hitbox fallback)
 
 local Util, Cfg = ...
 local U = Util
@@ -6,13 +6,15 @@ local Players, LP = U.Players, U.LP
 
 local unpack = unpack or table.unpack
 local nc = newcclosure or function(f) return f end
+local typeof = typeof or type
 
 local Aim = {}
 local S = {
     silent = { target = nil, char = nil, part = nil, pos = nil, chosen = nil, ok = true },
-    cam    = { target = nil, char = nil, part = nil, pos = nil },
-    circle = nil, snap = nil, lock = nil,
+    cam    = { target = nil, char = nil, part = nil, root = nil, pos = nil, held = false, toggled = false },
+    circle = nil, snap = nil, camsnap = nil, lock = nil,
     oldIndex = nil, oldNamecall = nil, oldNewIndex = nil, hooked = false,
+    inputHooked = false,
     mouse = nil,
     camRef = nil, camCF = nil, camLook = nil,
     hits = { mouse = 0, camray = 0, raycast = 0, camcf = 0 },
@@ -40,6 +42,11 @@ local function getPart(model, hitbox)
     return model:FindFirstChild(hitbox or "Head")
         or model:FindFirstChild("Head")
         or model:FindFirstChild("HumanoidRootPart")
+end
+
+local function healthOf(model)
+    local hum = model and model:FindFirstChildOfClass("Humanoid")
+    return hum and hum.Health or math.huge
 end
 
 local function collect(targets)
@@ -318,6 +325,176 @@ local function installHooks()
     pcall(installNewindex)
 end
 
+-- ============ camera aimbot ============
+local StatsSvc = nil
+local function pingSec()
+    if StatsSvc == nil then
+        pcall(function() StatsSvc = game:GetService("Stats") end)
+        if StatsSvc == nil then StatsSvc = false end
+    end
+    if StatsSvc then
+        local ok, v = pcall(function()
+            return StatsSvc.Network.ServerStatsItem["Data Ping"]:GetValue() / 1000
+        end)
+        if ok and type(v) == "number" and v > 0 then
+            return math.clamp(v, 0.01, 0.4)
+        end
+    end
+    return 0.08
+end
+
+local function velOf(obj)
+    if not obj then return nil end
+    local ok, v = pcall(function() return obj.AssemblyLinearVelocity end)
+    if ok and typeof(v) == "Vector3" then return v end
+    local ok2, v2 = pcall(function() return obj.Velocity end)
+    if ok2 and typeof(v2) == "Vector3" then return v2 end
+    return nil
+end
+
+local function camActive()
+    if not Cfg.aimbot then return false end
+    local mode = Cfg.aimbot_mode or "Hold Key"
+    if mode == "Always" then return true end
+    if mode == "Toggle Key" then return S.cam.toggled end
+    return S.cam.held
+end
+
+local function installInput()
+    if S.inputHooked then return end
+    S.inputHooked = true
+    U.UIS.InputBegan:Connect(function(input, processed)
+        if processed then return end
+        if input.KeyCode == Cfg.aimbot_key then
+            if (Cfg.aimbot_mode or "Hold Key") == "Toggle Key" then
+                S.cam.toggled = not S.cam.toggled
+            else
+                S.cam.held = true
+            end
+        end
+    end)
+    U.UIS.InputEnded:Connect(function(input)
+        if input.KeyCode == Cfg.aimbot_key then
+            S.cam.held = false
+        end
+    end)
+end
+
+-- full candidate scan for the camera aimbot: filters, FOV, priority, sticky
+local function pickAimTarget()
+    local cam = workspace.CurrentCamera
+    if not cam then return nil end
+    local vp = cam.ViewportSize
+    local center = Vector2.new(vp.X / 2, vp.Y / 2)
+    local radius = math.max(fovRadius(Cfg.aimbot_fov or 20), 1)
+    local lpRoot = U.root(LP)
+    if not lpRoot then return nil end
+    local camPos = cam.CFrame.Position
+    local maxDist = Cfg.aimbot_maxdist or 800
+    local list = {}
+
+    for _, e in ipairs(collect(Cfg.aimbot_targets or "Players")) do
+        if isAlive(e.char) and not (e.plr and e.plr == LP) then
+            if not (Cfg.aimbot_team and e.plr and U.sameTeam(e.plr)) then
+                local root = e.char:FindFirstChild("HumanoidRootPart")
+                local part = getPart(e.char, Cfg.aimbot_hitbox)
+                if root and part then
+                    local dist = (root.Position - lpRoot.Position).Magnitude
+                    if dist <= maxDist and dist <= 1500 then
+                        local sp, on = cam:WorldToViewportPoint(part.Position)
+                        if on then
+                            local d = (Vector2.new(sp.X, sp.Y) - center).Magnitude
+                            if d <= radius then
+                                local visible = true
+                                if Cfg.aimbot_wallcheck then visible = U.visible(camPos, part.Position) end
+                                if visible then
+                                    e.part, e.root, e.dist, e.screen, e.hp = part, root, dist, d, healthOf(e.char)
+                                    list[#list + 1] = e
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    if #list == 0 then return nil end
+
+    -- sticky: keep the current target while it is still valid
+    if Cfg.aimbot_sticky and S.cam.char then
+        for _, e in ipairs(list) do
+            if e.char == S.cam.char then return e end
+        end
+    end
+
+    local prio = Cfg.aimbot_priority or "Crosshair"
+    local best, bestKey = nil, math.huge
+    for _, e in ipairs(list) do
+        local key
+        if prio == "Distance" then
+            key = e.dist
+        elseif prio == "Health" then
+            key = e.hp * 1000 + e.screen
+        else
+            key = e.screen
+        end
+        if key < bestKey then best, bestKey = e, key end
+    end
+    return best
+end
+
+local function leadTime()
+    return pingSec() * math.clamp(Cfg.aimbot_lead or 1, 0, 3)
+end
+
+local function aimPoint(e)
+    local pos = e.part.Position
+    if Cfg.aimbot_prediction then
+        local v = velOf(e.root) or velOf(e.part)
+        if v then pos = pos + v * leadTime() end
+    end
+    return pos
+end
+
+local function aimCamera(cam, targetPos, dt)
+    local camPos = cam.CFrame.Position
+    local look = targetPos
+    local jitter = Cfg.aimbot_jitter or 0
+    if jitter > 0 then
+        local dist = (targetPos - camPos).Magnitude
+        local off = dist * math.tan(math.rad(jitter))
+        local rnd = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 2
+        look = targetPos + rnd * off
+    end
+    local want = CFrame.lookAt(camPos, look)
+    local sm = math.clamp(Cfg.aimbot_smooth or 0, 0, 1)
+    if sm <= 0 then
+        cam.CFrame = want
+        return
+    end
+    local style = Cfg.aimbot_style or "Ease"
+    local frame = math.clamp((dt or 1 / 60) * 60, 0.05, 4)
+    local alpha
+    if style == "Linear" then
+        alpha = math.clamp(sm * frame, 0, 1)
+    elseif style == "Humanized" then
+        alpha = 1 - (1 - sm) ^ frame
+        alpha = math.clamp(alpha * (0.8 + math.random() * 0.4), 0, 1)
+    else
+        alpha = 1 - (1 - sm) ^ frame
+        local cur = cam.CFrame.LookVector
+        local wantDir = (look - camPos)
+        if wantDir.Magnitude > 0.01 then
+            local ang = math.deg(math.acos(math.clamp(cur:Dot(wantDir.Unit), -1, 1)))
+            if ang < 2 then
+                alpha = alpha * (0.35 + ang / 2 * 0.65)
+            end
+        end
+    end
+    cam.CFrame = cam.CFrame:Lerp(want, math.clamp(alpha, 0.001, 1))
+end
+
 local function overlays()
     if not Drawing then return end
     if not S.circle then
@@ -333,6 +510,11 @@ local function overlays()
         s.Transparency = 0.85
         S.snap = s
 
+        local a = Drawing.new("Line")
+        a.Thickness = 1
+        a.Transparency = 0.85
+        S.camsnap = a
+
         local t = Drawing.new("Text")
         t.Size = 13
         t.Center = true
@@ -344,8 +526,11 @@ local function overlays()
     local cam = S.camRef
     if not cam then return end
     local vp = cam.ViewportSize
+    local center = Vector2.new(vp.X / 2, vp.Y / 2)
     local acc = Cfg.accent or Color3.fromRGB(175, 120, 255)
+    local green = Color3.fromRGB(120, 255, 150)
     local locked = S.silent.target ~= nil
+    local aimLocked = S.cam.target ~= nil
 
     local silentCircle = Cfg.silent and Cfg.silent_show_fov
     local aimCircle = Cfg.aimbot and Cfg.aimbot_show_fov
@@ -353,9 +538,10 @@ local function overlays()
     c.Visible = silentCircle or aimCircle
     if c.Visible then
         local deg = silentCircle and Cfg.silent_fov or Cfg.aimbot_fov
-        c.Position = Vector2.new(vp.X / 2, vp.Y / 2)
+        c.Position = center
         c.Radius = math.max(fovRadius(deg), 1)
-        c.Color = (silentCircle and locked and Color3.fromRGB(120, 255, 150)) or acc
+        local hot = (silentCircle and locked) or (aimCircle and aimLocked)
+        c.Color = hot and green or acc
     end
 
     local tpos = S.silent.pos or S.cam.pos
@@ -365,7 +551,7 @@ local function overlays()
     if showSnap then
         local sp, on = cam:WorldToViewportPoint(tpos)
         if on then
-            s.From = Vector2.new(vp.X / 2, vp.Y / 2)
+            s.From = center
             s.To = Vector2.new(sp.X, sp.Y)
             s.Color = acc
         else
@@ -373,24 +559,51 @@ local function overlays()
         end
     end
 
-    local txt = S.lock
-    local showLock = (Cfg.silent and Cfg.silent_show_fov) and true or false
-    txt.Visible = showLock
-    if showLock then
-        local h = S.hits
-        local counters = string.format(" [mouse %d ray %d cast %d cam %d]", h.mouse, h.camray, h.raycast, h.camcf)
-        if locked then
-            txt.Text = "SILENT LOCK · " .. tostring(S.silent.target.name) .. counters
-            txt.Color = Color3.fromRGB(120, 255, 150)
+    local as = S.camsnap
+    local showAimSnap = Cfg.aimbot and Cfg.aimbot_show_snap and S.cam.pos ~= nil
+    as.Visible = showAimSnap
+    if showAimSnap then
+        local sp, on = cam:WorldToViewportPoint(S.cam.pos)
+        if on then
+            as.From = center
+            as.To = Vector2.new(sp.X, sp.Y)
+            as.Color = green
         else
-            txt.Text = "SILENT · no target"
-            txt.Color = Color3.fromRGB(160, 164, 176)
+            as.Visible = false
         end
-        txt.Position = Vector2.new(vp.X / 2, vp.Y / 2 + math.max(fovRadius(Cfg.silent_fov), 1) + 12)
+    end
+
+    local txt = S.lock
+    local showSilentTxt = Cfg.silent and Cfg.silent_show_fov
+    local showAimTxt = Cfg.aimbot and Cfg.aimbot_show_fov
+    txt.Visible = showSilentTxt or showAimTxt
+    if txt.Visible then
+        local lines = {}
+        if showSilentTxt then
+            if locked then
+                local h = S.hits
+                lines[#lines + 1] = "SILENT LOCK · " .. tostring(S.silent.target.name)
+                    .. string.format(" [mouse %d ray %d cast %d cam %d]", h.mouse, h.camray, h.raycast, h.camcf)
+            else
+                lines[#lines + 1] = "SILENT · no target"
+            end
+        end
+        if showAimTxt then
+            if aimLocked then
+                lines[#lines + 1] = "AIM LOCK · " .. tostring(S.cam.target.name)
+                    .. " · " .. tostring(math.floor((S.cam.target.dist or 0) + 0.5)) .. "m"
+            else
+                lines[#lines + 1] = "AIM · no target"
+            end
+        end
+        txt.Text = table.concat(lines, "\n")
+        txt.Color = (locked or aimLocked) and green or Color3.fromRGB(160, 164, 176)
+        local deg = silentCircle and Cfg.silent_fov or Cfg.aimbot_fov
+        txt.Position = Vector2.new(center.X, center.Y + math.max(fovRadius(deg), 1) + 12)
     end
 end
 
-local function refresh()
+local function refresh(dt)
     local cam = workspace.CurrentCamera
     if not cam then return end
     S.camRef = cam
@@ -417,28 +630,22 @@ local function refresh()
     end
 
     -- camera aimbot
-    if Cfg.aimbot then
-        local t = pickTarget(Cfg.aimbot_hitbox, Cfg.aimbot_fov, Cfg.aimbot_wallcheck, Cfg.aimbot_team, Cfg.aimbot_targets)
+    if camActive() then
+        local t = pickAimTarget()
         S.cam.target = t
         S.cam.char = t and t.char or nil
-        S.cam.part = t and getPart(t.char, Cfg.aimbot_hitbox) or nil
-        S.cam.pos = S.cam.part and S.cam.part.Position or nil
-        if S.cam.pos then
-            local want = CFrame.lookAt(cam.CFrame.Position, S.cam.pos)
-            local sm = Cfg.aimbot_smooth or 0
-            if sm > 0 then
-                cam.CFrame = cam.CFrame:Lerp(want, math.clamp(sm, 0.01, 1))
-            else
-                cam.CFrame = want
-            end
-        end
+        S.cam.part = t and t.part or nil
+        S.cam.root = t and t.root or nil
+        S.cam.dist = t and t.dist or nil
+        S.cam.pos = t and aimPoint(t) or nil
+        if S.cam.pos then aimCamera(cam, S.cam.pos, dt) end
     else
-        S.cam.target, S.cam.char, S.cam.part, S.cam.pos = nil, nil, nil, nil
+        S.cam.target, S.cam.char, S.cam.part, S.cam.root, S.cam.pos, S.cam.dist = nil, nil, nil, nil, nil, nil
     end
 end
 
 function Aim.Step(dt)
-    refresh()
+    refresh(dt)
     overlays()
 end
 
@@ -465,11 +672,12 @@ end
 function Aim.Init(cfg)
     Cfg = cfg
     installHooks()
+    installInput()
     U.RunService.RenderStepped:Connect(function(dt) Aim.Step(dt) end)
 end
 
 function Aim.Cleanup()
-    for _, o in ipairs({ S.circle, S.snap, S.lock }) do
+    for _, o in ipairs({ S.circle, S.snap, S.camsnap, S.lock }) do
         if o and o.Remove then pcall(function() o:Remove() end) end
     end
     if S.oldIndex then pcall(function() hookmetamethod(game, "__index", S.oldIndex) end) end
