@@ -1,4 +1,4 @@
--- Shiza v7 / gui — MaterialIcons icons, tween animations, minimal flat theme
+-- Shiza v8 / gui — MaterialIcons icons, tween animations, minimal flat theme
 
 local TS = game:GetService("TweenService")
 local UIS = game:GetService("UserInputService")
@@ -206,7 +206,7 @@ function Gui.new(cfg)
         Size = UDim2.new(0, 80, 0, 12),
         Position = UDim2.new(0, 83, 0, 27),
         BackgroundTransparency = 1,
-        Text = "v7",
+        Text = "v8",
         TextColor3 = C.dim,
         Font = Enum.Font.GothamBold,
         TextSize = 8,
@@ -844,7 +844,7 @@ function Gui:Toggle(tab, label, default, cb)
     }
 end
 
-function Gui:Slider(tab, label, default, min, max, cb)
+function Gui:Slider(tab, label, default, min, max, cb, asInt)
     local r, lbl, entry = addRow(self, tab, 44)
     lbl.Size = UDim2.new(0.6, 0, 0, 18)
     lbl.Position = UDim2.new(0, 2, 0, 4)
@@ -879,7 +879,11 @@ function Gui:Slider(tab, label, default, min, max, cb)
         local a = (min ~= max) and math.clamp((value - min) / (max - min), 0, 1) or 0
         fill.Size = UDim2.new(a, 0, 1, 0)
         knob.Position = UDim2.new(a, -5.5, 0.5, -5.5)
-        valLbl.Text = (math.abs(value) < 10 and string.format("%.2f", value)) or tostring(math.floor(value + 0.5))
+        if asInt then
+            valLbl.Text = tostring(math.floor(value + 0.5))
+        else
+            valLbl.Text = (math.abs(value) < 10 and string.format("%.2f", value)) or tostring(math.floor(value + 0.5))
+        end
     end
     paint()
 
@@ -887,6 +891,7 @@ function Gui:Slider(tab, label, default, min, max, cb)
     local function setX(x)
         local rel = math.clamp((x - bar.AbsolutePosition.X) / math.max(bar.AbsoluteSize.X, 1), 0, 1)
         value = min + (max - min) * rel
+        if asInt then value = math.floor(value + 0.5) end
         paint()
         if cb then pcall(cb, value) end
     end

@@ -1,4 +1,4 @@
-# ShizaHub v7 — DEGRADE (Roblox / Delta Mobile)
+# ShizaHub v8 — DEGRADE (Roblox / Delta Mobile)
 
 ```lua
 loadstring(game:HttpGet("https://raw.githubusercontent.com/StasikJennyMod/Shiza/refs/heads/main/ShizaClient.lua"))()
@@ -28,7 +28,7 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/StasikJennyMod/Shiza/
 
 **World** — Fullbright, No Fog, FOV Override + слайдер (снимок Lighting при включении, восстановление при выключении, переприменение каждый Heartbeat, сброс Density атмосферы, не трогает FOV когда выключен).
 
-**Player** — Speedhack, Extra Speed, Fly (+key,speed), Noclip (+key), Infinite Jump, Jump Height, Auto Run, Save/Load Position, Teleport To Cursor, Teleport To Nearest Player.
+**Player** — Speed (10 уровней 1–10: `20/26/33/41/50/60/72/85/100/120` WalkSpeed, фулл-байпас: `__index`-хук отдаёт игре фейковый WalkSpeed 16, `__newindex` глотает серверные сбросы, свой реальный WriteSpeed идёт через флаг `bypass.writing`, переприменение каждый Heartbeat, при выключении возврат к исходному), Fly (+key,speed), Noclip (+key), Spider Climb (+key, Climb Speed 8–60: цепляется за стену рейкастом в 4 стороны, `PlatformStand=true` + BodyVelocity — W/Space вверх, S/Ctrl вниз, A/D вдоль стены, прижим к стене `-normal*8`; байпас: игра читает `PlatformStand` как `false`, её попытки сбросить `PlatformStand=false` глотаются, `Humanoid:GetState()` во время лазания отдаёт `Freefall`; отцепление когда стены нет, при Fly или выключении), Infinite Jump, Jump Height, Auto Run, Save/Load Position, Teleport To Cursor, Teleport To Nearest Player.
 
 **Settings** — FPS Cap, Hide GUI Button, Target Info, Anti AFK, Rejoin, Server Hop, Destroy UI.
 
@@ -37,9 +37,9 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/StasikJennyMod/Shiza/
 ```
 ShizaClient.lua   лоадер
 src/init.lua      сборка GUI + модулей + HUD-циклы
-src/config.lua    Cfg
+src/config.lua    Cfg (speed_level 1..10, spider, spider_key G, spider_speed 24)
 src/util.lua      хелперы, safe uiParent, raycast, теги
-src/gui.lua       UI-либа v5
+src/gui.lua       UI-либа v8
 src/esp.lua       ESP Drawing (full/corners), tracer, weapon, rainbow, chams
 src/aimbot.lua    silent aim (хуки mouse.Hit/HitPosition/Target/UnitRay + Camera ScreenPointToRay/ViewportPointToRay), camera aimbot, FOV 0–90° в пикселях от FieldOfView камеры
 src/misc.lua      fly/speed/noclip/infjump/autorun/tp/anti-afk/fps/rejoin/hop

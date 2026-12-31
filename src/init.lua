@@ -31,7 +31,7 @@ local stFps = Win:Stat(th, "FPS", "60")
 local stPing = Win:Stat(th, "Ping", "0 ms")
 local stRange = Win:Stat(th, "FPS range", "min 0 · avg 0 · max 0")
 local stExec = Win:Stat(th, "Executor", "Delta")
-local stBuild = Win:Stat(th, "Build", "v7")
+local stBuild = Win:Stat(th, "Build", "v8")
 
 Win:Section(th, "Current game")
 local stGame = Win:Stat(th, "Game", tostring(game.Name))
@@ -120,13 +120,16 @@ Win:Slider(tw, "FOV", Cfg.fov_value, 40, 130, function(v) Cfg.fov_value = v; Wor
 -- ================= PLAYER =================
 local tp = Win:Tab("Player", "your character")
 Win:Section(tp, "Movement")
-Win:Toggle(tp, "Speedhack", Cfg.speed, function(v) Cfg.speed = v; Misc.ApplySpeed() end)
-Win:Slider(tp, "Extra Speed", Cfg.speed_value, 16, 200, function(v) Cfg.speed_value = v; Misc.ApplySpeed() end)
-Win:Toggle(tp, "Fly", Cfg.fly, function(v) Cfg.fly = v end)
+Win:Toggle(tp, "Speed", Cfg.speed, function(v) Cfg.speed = v; Misc.ApplySpeed() end)
+Win:Slider(tp, "Speed Level", Cfg.speed_level, 1, 10, function(v) Cfg.speed_level = math.floor(v + 0.5); Misc.ApplySpeed() end, true)
+local wgFly = Win:Toggle(tp, "Fly", Cfg.fly, function(v) Cfg.fly = v end)
 Win:Keybind(tp, "Fly Button", Cfg.fly_key, function(k) Cfg.fly_key = k end)
 Win:Slider(tp, "Fly Speed", Cfg.fly_speed, 10, 300, function(v) Cfg.fly_speed = v end)
-Win:Toggle(tp, "Noclip", Cfg.noclip, function(v) Cfg.noclip = v end)
+local wgNoclip = Win:Toggle(tp, "Noclip", Cfg.noclip, function(v) Cfg.noclip = v end)
 Win:Keybind(tp, "Noclip Button", Cfg.noclip_key, function(k) Cfg.noclip_key = k end)
+local wgSpider = Win:Toggle(tp, "Spider Climb", Cfg.spider, function(v) Cfg.spider = v end)
+Win:Keybind(tp, "Spider Climb Button", Cfg.spider_key, function(k) Cfg.spider_key = k end)
+Win:Slider(tp, "Climb Speed", Cfg.spider_speed, 8, 60, function(v) Cfg.spider_speed = v end, true)
 Win:Toggle(tp, "Infinite Jump", Cfg.infjump, function(v) Cfg.infjump = v end)
 Win:Slider(tp, "Jump Height", Cfg.jump_power, 50, 300, function(v) Cfg.jump_power = v; Misc.ApplySpeed() end)
 Win:Toggle(tp, "Auto Run", Cfg.auto_run, function(v) Cfg.auto_run = v end)
@@ -251,8 +254,13 @@ UIS.InputBegan:Connect(function(input, processed)
         wgAimbot.set(Cfg.aimbot)
     elseif k == Cfg.fly_key then
         Cfg.fly = not Cfg.fly
+        wgFly.set(Cfg.fly)
     elseif k == Cfg.noclip_key then
         Cfg.noclip = not Cfg.noclip
+        wgNoclip.set(Cfg.noclip)
+    elseif k == Cfg.spider_key then
+        Cfg.spider = not Cfg.spider
+        wgSpider.set(Cfg.spider)
     elseif k == Cfg.hide_gui_key then
         Win:ToggleVisible()
     end
