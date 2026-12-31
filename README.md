@@ -1,4 +1,4 @@
-# ShizaHub v5 — DEGRADE (Roblox / Delta Mobile)
+# ShizaHub v6 — DEGRADE (Roblox / Delta Mobile)
 
 ```lua
 loadstring(game:HttpGet("https://raw.githubusercontent.com/StasikJennyMod/Shiza/refs/heads/main/ShizaClient.lua"))()
@@ -6,12 +6,13 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/StasikJennyMod/Shiza/
 
 ## Интерфейс (AtlasHub-style)
 
+- Иконки — Roblox-hosted Material Icons (`rbxassetid://` из набора Adonis MatIcons): home, explore/target, visibility, globe, person, settings, search, close, chevron; перекрашиваются `ImageColor3` (muted → accent при выборе/наведении)
+- Градиенты (`UIGradient`): логотип-квадрат `s`, бейдж `FREE`, аватар профиля, фон окна и сайдбара
+- Анимации: открытие/закрытие окна (UIScale 0.92↔1), слайд страницы таба при переключении, чип-подсветка активного таба, hover-твины кнопок/иконок, тумблеры с accent-обводкой, кастомный слайдер с glow-ручкой, выпадающие списки, фокус поиска
 - Статус-строка слева сверху: `shiza | beta | fps | ping | время`
-- Окно 600×430: сайдбар `ShizaHub FREE` + поиск опций + табы `⌂ Home / ✦ Combat / ◉ Visuals / ◍ World / ☺ Player / ⚙ Settings` + профиль (@ник, FPS, Ping) + CLOSE
-- Контент: заголовок таба + подзаголовок, карточные секции (карточка = фон `#15161D`, скругление 10)
-- Плавающий пузырь `s` (тап — открыть/закрыть)
-- Оверлей **◎ Target info**: Name / Visible / Health / Distance / Weapon
-- Поиск по опциям фильтрует строки и секции
+- Окно 580×420: сайдбар `ShizaHub FREE` + поиск + табы + профиль (@ник, FPS, PING) + CLOSE — без наложений
+- Оверлей **Target info** справа: Name / Visible / Health / Distance / Weapon
+- Поиск фильтрует строки и секции
 
 ## Табы
 
@@ -42,4 +43,4 @@ src/world.lua     fullbright, nofog, fov
 src/stats.lua     fps/ping метры
 ```
 
-Тест: mock-стенд Lua 5.4 (Roblox API mock), init 6 табов, 94 клика, 12 слайдеров, корутины HUD, хоткеи — 0 ошибок.
+Тест: mock-стенд Lua 5.4 (Roblox API mock), init 6 табов, 94 клика, 12 слайдеров, хоткеи hide/show, пузырь, табы, фильтр, target info — 0 ошибок.

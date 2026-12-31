@@ -232,7 +232,7 @@ UIS.InputBegan:Connect(function(input, processed)
     elseif k == Cfg.noclip_key then
         Cfg.noclip = not Cfg.noclip
     elseif k == Cfg.hide_gui_key then
-        Win:Toggle()
+        Win:ToggleVisible()
     end
 end)
 
