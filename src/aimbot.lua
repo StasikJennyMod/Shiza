@@ -1,4 +1,4 @@
--- Shiza v12 / aimbot: universal silent aim + full camera aimbot (activation modes, priority, sticky, prediction/lead, styles, jitter, hitbox fallback)
+-- Shiza v13 / aimbot: universal silent aim + full camera aimbot (activation modes, priority, sticky, prediction/lead, styles, jitter, hitbox fallback)
 
 local Util, Cfg = ...
 local U = Util
@@ -132,14 +132,31 @@ local function aimDir(origin, direction)
     return d.Unit * (direction and direction.Magnitude or 1000)
 end
 
--- skip non-shot rays: ground checks, short probes, camera collision (pointing back at us)
+-- only real shot rays: long, from the camera or our own character, inside the aim cone
+local function nearOwnOrigin(origin)
+    local camCF = S.camCF
+    if camCF and (origin - camCF.Position).Magnitude <= 15 then return true end
+    if LP then
+        local ch = LP.Character
+        local root = ch and ch:FindFirstChild("HumanoidRootPart")
+        if root and (origin - root.Position).Magnitude <= 12 then return true end
+        local head = ch and ch:FindFirstChild("Head")
+        if head and (origin - head.Position).Magnitude <= 12 then return true end
+    end
+    return false
+end
+
 local function isShotRay(origin, direction)
     if not origin or not direction then return false end
     local len = direction.Magnitude
-    if not len or len < 8 then return false end
+    if not len or len < 20 then return false end
+    if not nearOwnOrigin(origin) then return false end
     if S.camLook then
         local ok, dot = pcall(function() return (direction / len):Dot(S.camLook) end)
-        if ok and dot ~= nil then return dot > 0.2 end
+        if ok and dot ~= nil then
+            local cos = math.cos(math.rad(math.clamp(Cfg.silent_fov or 20, 0, 90) + 10))
+            return dot >= cos
+        end
     end
     return true
 end
@@ -212,7 +229,7 @@ local function redirectRemoteArgs(a, n)
     if not pos or not cam then return false end
     local camPos = S.camCF and S.camCF.Position or cam.CFrame.Position
     local look = S.camLook or cam.CFrame.LookVector
-    local fovCos = math.cos(math.rad(math.clamp(Cfg.silent_fov or 20, 0, 90) + 5))
+    local fovCos = math.cos(math.rad(math.clamp(Cfg.silent_fov or 20, 0, 90) + 2))
     local aimed = false
     for i = 2, n do
         local v = a[i]
@@ -226,7 +243,8 @@ local function redirectRemoteArgs(a, n)
                     dir = v / mag
                 else
                     local rel = v - camPos
-                    if rel.Magnitude > 0.01 then dir = rel.Unit end
+                    -- skip our own position / short local vectors
+                    if rel.Magnitude > 5 then dir = rel.Unit end
                 end
                 if dir and dir:Dot(look) >= fovCos then
                     local toT = pos - (isDir and camPos or camPos)
@@ -235,12 +253,6 @@ local function redirectRemoteArgs(a, n)
                         aimed = true
                     end
                 end
-            end
-        elseif t == "CFrame" then
-            local rel = v.Position - camPos
-            if rel.Magnitude > 0.01 and rel.Unit:Dot(look) >= fovCos then
-                local ok, cf = pcall(CFrame.lookAt, v.Position, pos)
-                if ok and cf then a[i] = cf; aimed = true end
             end
         elseif t == "Ray" then
             local d = v.Direction
