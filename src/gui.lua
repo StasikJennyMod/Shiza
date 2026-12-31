@@ -1,17 +1,17 @@
--- Shiza v6 / gui — MaterialIcons icons, tween animations, fixed layout
+-- Shiza v7 / gui — MaterialIcons icons, tween animations, minimal flat theme
 
 local TS = game:GetService("TweenService")
 local UIS = game:GetService("UserInputService")
 
 local C = {
-    bg    = Color3.fromRGB(15, 16, 21),
-    side  = Color3.fromRGB(11, 12, 16),
-    card  = Color3.fromRGB(21, 22, 29),
-    ctrl  = Color3.fromRGB(29, 31, 40),
-    hover = Color3.fromRGB(37, 40, 52),
-    text  = Color3.fromRGB(235, 237, 242),
-    muted = Color3.fromRGB(128, 132, 145),
-    dim   = Color3.fromRGB(88, 92, 104),
+    bg    = Color3.fromRGB(13, 14, 19),
+    side  = Color3.fromRGB(10, 11, 15),
+    card  = Color3.fromRGB(19, 20, 27),
+    ctrl  = Color3.fromRGB(27, 29, 38),
+    hover = Color3.fromRGB(35, 38, 50),
+    text  = Color3.fromRGB(238, 240, 246),
+    muted = Color3.fromRGB(124, 129, 143),
+    dim   = Color3.fromRGB(82, 86, 98),
 }
 
 -- Roblox-hosted Material Icons (Adonis MatIcons set, white sharp @Expertcoderz)
@@ -97,8 +97,8 @@ function Gui.new(cfg)
     self.acc = cfg.accent or Color3.fromRGB(175, 120, 255)
     self.tabs, self.rows, self.cards = {}, {}, {}
     self.curTab = nil
-    self.W, self.H = 580, 420
-    self.SIDE = 150
+    self.W, self.H = 560, 410
+    self.SIDE = 140
 
     self.sg = mk("ScreenGui", {
         Name = "shz_" .. string.format("%x", math.random(0x100000, 0xFFFFFF)),
@@ -109,10 +109,10 @@ function Gui.new(cfg)
 
     -- ===== top-left status strip =====
     local strip = mk("Frame", {
-        Size = UDim2.new(0, 250, 0, 24),
+        Size = UDim2.new(0, 236, 0, 22),
         Position = UDim2.new(0, 10, 0, 8),
         BackgroundColor3 = Color3.fromRGB(0, 0, 0),
-        BackgroundTransparency = 0.45,
+        BackgroundTransparency = 0.55,
         BorderSizePixel = 0,
         ZIndex = 60,
     }, self.sg)
@@ -141,8 +141,7 @@ function Gui.new(cfg)
     }, self.sg)
     self.main = main
     rnd(main, 12)
-    line(main, 0.9)
-    grad(main, Color3.fromRGB(19, 20, 27), Color3.fromRGB(12, 13, 18), 90)
+    line(main, 0.92)
     self.uiScale = mk("UIScale", { Scale = 1 }, main)
 
     -- sidebar
@@ -152,7 +151,6 @@ function Gui.new(cfg)
         BackgroundColor3 = C.side,
         BorderSizePixel = 0,
     }, main)
-    grad(side, Color3.fromRGB(14, 15, 21), Color3.fromRGB(8, 9, 13), 90)
     mk("Frame", {
         Size = UDim2.new(0, 1, 1, 0),
         Position = UDim2.new(1, -1, 0, 0),
@@ -208,7 +206,7 @@ function Gui.new(cfg)
         Size = UDim2.new(0, 80, 0, 12),
         Position = UDim2.new(0, 83, 0, 27),
         BackgroundTransparency = 1,
-        Text = "v6",
+        Text = "v7",
         TextColor3 = C.dim,
         Font = Enum.Font.GothamBold,
         TextSize = 8,
@@ -244,8 +242,8 @@ function Gui.new(cfg)
 
     -- tabs list (y 90 .. H-140)
     local tabScroll = mk("ScrollingFrame", {
-        Size = UDim2.new(1, -20, 1, -230),
-        Position = UDim2.new(0, 10, 0, 90),
+        Size = UDim2.new(1, -20, 1, -226),
+        Position = UDim2.new(0, 10, 0, 86),
         BackgroundTransparency = 1,
         BorderSizePixel = 0,
         ScrollBarThickness = 0,
@@ -404,9 +402,16 @@ function Gui.new(cfg)
         TextXAlignment = Enum.TextXAlignment.Left,
     }, content)
     self.body = mk("Frame", {
-        Size = UDim2.new(1, 0, 1, -52),
-        Position = UDim2.new(0, 0, 0, 52),
+        Size = UDim2.new(1, 0, 1, -53),
+        Position = UDim2.new(0, 0, 0, 53),
         BackgroundTransparency = 1,
+    }, content)
+    mk("Frame", {
+        Size = UDim2.new(1, -32, 0, 1),
+        Position = UDim2.new(0, 16, 0, 52),
+        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+        BackgroundTransparency = 0.95,
+        BorderSizePixel = 0,
     }, content)
 
     -- drag by title area only
@@ -622,7 +627,7 @@ end
 function Gui:Tab(name, subtitle)
     local idx = #self.tabs + 1
     local btn = mk("TextButton", {
-        Size = UDim2.new(1, 0, 0, 30),
+        Size = UDim2.new(1, 0, 0, 29),
         BackgroundColor3 = C.card,
         BackgroundTransparency = 1,
         BorderSizePixel = 0,
@@ -688,7 +693,7 @@ function Gui:Tab(name, subtitle)
         page.CanvasPosition = Vector2.new(0, 0)
         page.Position = UDim2.new(0, 16, 0, 12)
         tw(page, 0.2, { Position = UDim2.new(0, 16, 0, 2) })
-        tw(btn, 0.14, { BackgroundColor3 = self.acc, BackgroundTransparency = 0.86 })
+        tw(btn, 0.14, { BackgroundColor3 = C.card, BackgroundTransparency = 0 })
         tw(bar, 0.18, { Size = UDim2.new(0, 2, 0, 16) })
         tw(iconLbl, 0.14, { ImageColor3 = self.acc })
         tw(nameLbl, 0.14, { TextColor3 = C.text })
@@ -700,7 +705,7 @@ function Gui:Tab(name, subtitle)
     btn.MouseButton1Click:Connect(select)
     btn.MouseEnter:Connect(function()
         if not tab.selected then
-            tw(btn, 0.12, { BackgroundColor3 = C.ctrl, BackgroundTransparency = 0.4 })
+            tw(btn, 0.12, { BackgroundColor3 = C.ctrl, BackgroundTransparency = 0.45 })
             tw(nameLbl, 0.12, { TextColor3 = C.text })
             tw(iconLbl, 0.12, { ImageColor3 = C.text })
         end
@@ -728,9 +733,8 @@ function Gui:Section(tab, title)
         LayoutOrder = #tab.page:GetChildren() + 1,
     }, tab.page)
     rnd(card, 10)
-    line(card, 0.94)
-    mk("UIPadding", { PaddingTop = UDim.new(0, 9), PaddingBottom = UDim.new(0, 9), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }, card)
-    mk("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 2) }, card)
+    mk("UIPadding", { PaddingTop = UDim.new(0, 11), PaddingBottom = UDim.new(0, 11), PaddingLeft = UDim.new(0, 13), PaddingRight = UDim.new(0, 13) }, card)
+    mk("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 3) }, card)
 
     local head = mk("Frame", {
         Size = UDim2.new(1, 0, 0, 18),

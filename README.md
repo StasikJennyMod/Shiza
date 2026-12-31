@@ -1,4 +1,4 @@
-# ShizaHub v6 — DEGRADE (Roblox / Delta Mobile)
+# ShizaHub v7 — DEGRADE (Roblox / Delta Mobile)
 
 ```lua
 loadstring(game:HttpGet("https://raw.githubusercontent.com/StasikJennyMod/Shiza/refs/heads/main/ShizaClient.lua"))()
@@ -18,11 +18,15 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/StasikJennyMod/Shiza/
 
 **Home** — FPS/Ping/range, Executor, Build, Game, Place ID, Job ID, Players, Rejoin, Server Hop, Watermark, Target Info.
 
-**Combat** — Silent Aim, Silent Aim Mode (silent/camera), кнопка-бинд, Smooth, Targets (Players / Players+NPCs), Hitbox (Head/HRP/UpperTorso/LowerTorso), Hit Chance, Wall Check, Team Check, FOV, Show FOV, Snapline.
+**Combat** — разделы как в Atlas:
+- **SILENT AIM** — тумблер, кнопка, FOV `0–90°`, Show FOV Circle, Snapline
+- **TARGETS** — Target Mode (Players / Players+NPCs), Hitbox (Head/HRP/UpperTorso/LowerTorso), Hit Chance
+- **FILTERS** — Wall Check, Team Check
+- **AIMBOT · CAMERA** — тумблер, кнопка, FOV `0–90°`, Smoothness, Show Aimbot FOV
 
 **Visuals** — ESP Master, Boxes, Box Style (Full/Corners), Box Fill, Fill Transparency, Names, Distance, Weapon, Health Bar, Tracers (+from bottom), Chams, Rainbow, Visible Color, Show Team, Max Distance.
 
-**World** — Fullbright, No Fog, FOV Override + слайдер.
+**World** — Fullbright, No Fog, FOV Override + слайдер (снимок Lighting при включении, восстановление при выключении, переприменение каждый Heartbeat, сброс Density атмосферы, не трогает FOV когда выключен).
 
 **Player** — Speedhack, Extra Speed, Fly (+key,speed), Noclip (+key), Infinite Jump, Jump Height, Auto Run, Save/Load Position, Teleport To Cursor, Teleport To Nearest Player.
 
@@ -37,7 +41,7 @@ src/config.lua    Cfg
 src/util.lua      хелперы, safe uiParent, raycast, теги
 src/gui.lua       UI-либа v5
 src/esp.lua       ESP Drawing (full/corners), tracer, weapon, rainbow, chams
-src/aimbot.lua    silent/camera aim, FOV circle, snapline, NPC targets, hit chance
+src/aimbot.lua    silent aim (хуки mouse.Hit/HitPosition/Target/UnitRay + Camera ScreenPointToRay/ViewportPointToRay), camera aimbot, FOV 0–90° в пикселях от FieldOfView камеры
 src/misc.lua      fly/speed/noclip/infjump/autorun/tp/anti-afk/fps/rejoin/hop
 src/world.lua     fullbright, nofog, fov
 src/stats.lua     fps/ping метры

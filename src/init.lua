@@ -31,7 +31,7 @@ local stFps = Win:Stat(th, "FPS", "60")
 local stPing = Win:Stat(th, "Ping", "0 ms")
 local stRange = Win:Stat(th, "FPS range", "min 0 · avg 0 · max 0")
 local stExec = Win:Stat(th, "Executor", "Delta")
-local stBuild = Win:Stat(th, "Build", "v5")
+local stBuild = Win:Stat(th, "Build", "v7")
 
 Win:Section(th, "Current game")
 local stGame = Win:Stat(th, "Game", tostring(game.Name))
@@ -47,23 +47,41 @@ Win:Toggle(th, "Target Info", Cfg.target_info, function(v) Cfg.target_info = v e
 
 -- ================= COMBAT =================
 local tc = Win:Tab("Combat", "aim and fight options")
-Win:Section(tc, "Silent aim")
-Win:Toggle(tc, "Silent Aim", Cfg.aimbot, function(v) Cfg.aimbot = v end)
-Win:Toggle(tc, "Silent Aim Mode", Cfg.aimbot_silent, function(v) Cfg.aimbot_silent = v end)
-Win:Keybind(tc, "Silent Aim Button", Cfg.aimbot_key, function(k) Cfg.aimbot_key = k end)
-Win:Slider(tc, "Smooth", Cfg.aimbot_smooth, 0.01, 1, function(v) Cfg.aimbot_smooth = v end)
+
+Win:Section(tc, "Silent Aim")
+local wgSilent = Win:Toggle(tc, "Silent Aim", Cfg.silent, function(v) Cfg.silent = v end)
+Win:Keybind(tc, "Silent Aim Key", Cfg.silent_key, function(k) Cfg.silent_key = k end)
+Win:Slider(tc, "Silent FOV (°)", Cfg.silent_fov, 0, 90, function(v) Cfg.silent_fov = v end)
+Win:Toggle(tc, "Show FOV Circle", Cfg.silent_show_fov, function(v) Cfg.silent_show_fov = v end)
+Win:Toggle(tc, "Snapline", Cfg.silent_snapline, function(v) Cfg.silent_snapline = v end)
 
 Win:Section(tc, "Targets")
-Win:Dropdown(tc, "Targets", { "Players", "Players + NPCs" }, Cfg.aimbot_targets, function(v) Cfg.aimbot_targets = v end)
-Win:Dropdown(tc, "Hitbox", { "Head", "HumanoidRootPart", "UpperTorso", "LowerTorso" }, Cfg.aimbot_part, function(v) Cfg.aimbot_part = v end)
-Win:Slider(tc, "Hit Chance", Cfg.aimbot_hitchance, 1, 100, function(v) Cfg.aimbot_hitchance = v end)
+Win:Dropdown(tc, "Target Mode", { "Players", "Players + NPCs" }, Cfg.silent_targets, function(v)
+    Cfg.silent_targets = v
+    Cfg.aimbot_targets = v
+end)
+Win:Dropdown(tc, "Hitbox", { "Head", "HumanoidRootPart", "UpperTorso", "LowerTorso" }, Cfg.silent_hitbox, function(v)
+    Cfg.silent_hitbox = v
+    Cfg.aimbot_hitbox = v
+end)
+Win:Slider(tc, "Hit Chance", Cfg.silent_hitchance, 1, 100, function(v) Cfg.silent_hitchance = v end)
 
 Win:Section(tc, "Filters")
-Win:Toggle(tc, "Wall Check", Cfg.aimbot_visible, function(v) Cfg.aimbot_visible = v end)
-Win:Toggle(tc, "Team Check", Cfg.aimbot_team, function(v) Cfg.aimbot_team = v end)
-Win:Slider(tc, "FOV", Cfg.aimbot_fov, 10, 600, function(v) Cfg.aimbot_fov = v end)
-Win:Toggle(tc, "Show FOV", Cfg.aimbot_circle, function(v) Cfg.aimbot_circle = v end)
-Win:Toggle(tc, "Snapline", Cfg.aimbot_snapline, function(v) Cfg.aimbot_snapline = v end)
+Win:Toggle(tc, "Wall Check", Cfg.silent_wallcheck, function(v)
+    Cfg.silent_wallcheck = v
+    Cfg.aimbot_wallcheck = v
+end)
+Win:Toggle(tc, "Team Check", Cfg.silent_team, function(v)
+    Cfg.silent_team = v
+    Cfg.aimbot_team = v
+end)
+
+Win:Section(tc, "Aimbot · Camera")
+local wgAimbot = Win:Toggle(tc, "Aimbot", Cfg.aimbot, function(v) Cfg.aimbot = v end)
+Win:Keybind(tc, "Aimbot Key", Cfg.aimbot_key, function(k) Cfg.aimbot_key = k end)
+Win:Slider(tc, "Aimbot FOV (°)", Cfg.aimbot_fov, 0, 90, function(v) Cfg.aimbot_fov = v end)
+Win:Slider(tc, "Smoothness", Cfg.aimbot_smooth, 0.01, 1, function(v) Cfg.aimbot_smooth = v end)
+Win:Toggle(tc, "Show Aimbot FOV", Cfg.aimbot_show_fov, function(v) Cfg.aimbot_show_fov = v end)
 
 -- ================= VISUALS =================
 local tv = Win:Tab("Visuals", "everything you can see")
@@ -145,7 +163,7 @@ Win:Button(ts, "Destroy UI", function()
     Esp.Cleanup()
     Aim.Cleanup()
     Misc.Cleanup()
-    World.Apply()
+    World.Destroy()
     Win.sg:Destroy()
 end)
 
@@ -225,8 +243,12 @@ end)
 UIS.InputBegan:Connect(function(input, processed)
     if processed then return end
     local k = input.KeyCode
-    if k == Cfg.aimbot_key then
+    if k == Cfg.silent_key then
+        Cfg.silent = not Cfg.silent
+        wgSilent.set(Cfg.silent)
+    elseif k == Cfg.aimbot_key then
         Cfg.aimbot = not Cfg.aimbot
+        wgAimbot.set(Cfg.aimbot)
     elseif k == Cfg.fly_key then
         Cfg.fly = not Cfg.fly
     elseif k == Cfg.noclip_key then

@@ -1,4 +1,4 @@
--- Shiza v5 / config
+-- Shiza v7 / config
 
 local Cfg = {
     accent = Color3.fromRGB(175, 120, 255),
@@ -22,19 +22,28 @@ local Cfg = {
     esp_rainbow = false,
     esp_visible_color = true,
 
-    -- AIM
+    -- SILENT AIM (FOV in degrees, 0..90)
+    silent = false,
+    silent_key = Enum.KeyCode.F,
+    silent_fov = 20,
+    silent_show_fov = true,
+    silent_snapline = true,
+    silent_hitbox = "Head",
+    silent_hitchance = 100,
+    silent_wallcheck = false,
+    silent_team = false,
+    silent_targets = "Players",  -- Players | Players + NPCs
+
+    -- AIMBOT (camera, FOV in degrees, 0..90)
     aimbot = false,
-    aimbot_silent = true,
-    aimbot_key = Enum.KeyCode.F,
-    aimbot_fov = 130,
+    aimbot_key = Enum.KeyCode.E,
+    aimbot_fov = 20,
     aimbot_smooth = 0.22,
-    aimbot_part = "Head",
+    aimbot_hitbox = "Head",
+    aimbot_wallcheck = false,
     aimbot_team = false,
-    aimbot_visible = false,
-    aimbot_circle = true,
-    aimbot_snapline = true,
-    aimbot_targets = "Players",  -- Players | Players + NPCs
-    aimbot_hitchance = 100,
+    aimbot_targets = "Players",
+    aimbot_show_fov = true,
 
     -- WORLD
     fullbright = false,
