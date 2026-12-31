@@ -1,43 +1,44 @@
 # ShizaClient — DEGRADE (Roblox)
 
-Скрипт-хаб под экзекутор **Delta** для игры **DEGRADE** (`129437813830973`, Knights Interactive).
+Скрипт-хаб под **Delta** для **DEGRADE** (`129437813830973`, Knights Interactive).
 
-## Возможности
-
-| Функция | Описание |
-|---|---|
-| ESP | Highlight + имя + HP-бар + дистанция, фильтр по команде, макс. дистанция |
-| Aimbot | Наведение камеры на ближайшую цель в FOV, плавность, выбор части тела, toggle по клавише |
-| Fly | Полёт по камере + WASD / Space / LeftCtrl, `BodyVelocity` |
-| Speed | Изменение `WalkSpeed`, применяется после респавна |
-| GUI | Перетаскиваемое окно, кнопки ON/OFF, числовые поля |
-
-## Установка
-
-1. Скопируй `ShizaClient.lua` в Delta (вкладка Scripts → New).
-2. Запусти игру DEGRADE, нажми **Execute**.
-3. Клавиши: `F` — aimbot, `X` — fly, кнопка `HIDE` — скрыть/показать окно.
+## Запуск
 
 ```lua
 loadstring(game:HttpGet("https://raw.githubusercontent.com/StasikJennyMod/Shiza/refs/heads/main/ShizaClient.lua"))()
 ```
 
-> Репозиторий приватный — для `raw`-ссылки нужен публичный доступ или локальная вставка кода.
+Локально: `dofile("ShizaClient.lua")` рядом с папкой `src/`.
+
+## Что внутри
+
+**ESP** — боксы (Drawing), заливка, HP-бар, имя, дистанция, трейсеры (от низа экрана или от центра), фильтр по команде, макс. дистанция.
+
+**Aimbot** — камера (smooth) **и silent aim**: хук `__index` на `Mouse.Hit / HitPosition / Target`, выбор части тела, FOV-круг, файрвол видимости (raycast), игнор команды, тоггл по клавише.
+
+**Misc** — Fly (`BodyVelocity`), Speed hack, Noclip, Anti-AFK, FPS cap.
+
+**GUI** — тёмное окно 520×380: сайдбар-табы, анимированные тумблеры, слайдеры, дропдауны, кейбинд-пикеры, кнопки. Перетаскивается за шапку, сворачивается по `RightShift`.
 
 ## Структура
 
 ```
-ShizaClient.lua   # весь клиент: конфиг, ESP, aimbot, fly, speed, GUI
-README.md
+ShizaClient.lua      # лоадер (тянет src/init.lua)
+src/init.lua         # сборка GUI + модулей, хоткеи
+src/config.lua       # дефолты
+src/util.lua         # хелперы (персонаж, команда, raycast, твины, рандом-теги)
+src/gui.lua          # UI-библиотека (Tab, Toggle, Slider, Dropdown, Keybind, Button)
+src/esp.lua          # ESP на Drawing + фолбэк на Highlight
+src/aimbot.lua       # camera aim + silent aim + FOV circle
+src/misc.lua         # fly, speed, noclip, anti-afk, fps cap
 ```
 
-## API
+## Клавиши
 
-- `gethui()` / `CoreGui` — родитель GUI и ESP-элементов
-- `Drawing`-библиотека не требуется — используются `Highlight` + `BillboardGui`
-- `BodyVelocity` для полёта, авто-сброс при выключении
-- Смена персонажа (`CharacterAdded`) — переприменение скорости
+`F` — aimbot · `X` — fly · `N` — noclip · `RightShift` — скрыть/показать GUI (всё переназначается в Config).
 
-## Тюнинг
+## Заметки
 
-Все параметры в таблице `Cfg` в начале файла: `aimbot_fov`, `aimbot_smooth`, `aimbot_part`, `esp_maxdist`, `fly_speed`, `speed_value`.
+- Silent aim работает только если игра читает `Mouse.Hit` (лук/оружие DEGRADE через курсор). Если оружие raycast'ит от камеры напрямую — silent не зацепит, работает обычный camera aim.
+- `Drawing` требуется для ESP/трейсеров/FOV; без него ESP падает в Highlight-режим (без трейсеров).
+- Теги инстансов рандомизируются (`U.tag`), имён сервисов и `print` в коде нет — минимум сигнатур.
