@@ -33,6 +33,9 @@ local Cfg = {
     silent_wallcheck = false,
     silent_team = false,
     silent_targets = "Players",  -- Players | Players + NPCs
+    silent_mouse = true,         -- hook Mouse.Hit / HitPosition / Target / UnitRay
+    silent_camray = true,        -- hook Camera:ScreenPointToRay / ViewportPointToRay
+    silent_raycast = true,       -- hook workspace:Raycast / FindPartOnRay* / Spherecast / Blockcast
 
     -- AIMBOT (camera, FOV in degrees, 0..90)
     aimbot = false,

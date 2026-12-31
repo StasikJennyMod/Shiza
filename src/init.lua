@@ -31,7 +31,7 @@ local stFps = Win:Stat(th, "FPS", "60")
 local stPing = Win:Stat(th, "Ping", "0 ms")
 local stRange = Win:Stat(th, "FPS range", "min 0 · avg 0 · max 0")
 local stExec = Win:Stat(th, "Executor", "Delta")
-local stBuild = Win:Stat(th, "Build", "v8")
+local stBuild = Win:Stat(th, "Build", "v9")
 
 Win:Section(th, "Current game")
 local stGame = Win:Stat(th, "Game", tostring(game.Name))
@@ -54,6 +54,11 @@ Win:Keybind(tc, "Silent Aim Key", Cfg.silent_key, function(k) Cfg.silent_key = k
 Win:Slider(tc, "Silent FOV (°)", Cfg.silent_fov, 0, 90, function(v) Cfg.silent_fov = v end)
 Win:Toggle(tc, "Show FOV Circle", Cfg.silent_show_fov, function(v) Cfg.silent_show_fov = v end)
 Win:Toggle(tc, "Snapline", Cfg.silent_snapline, function(v) Cfg.silent_snapline = v end)
+
+Win:Section(tc, "Hooks")
+Win:Toggle(tc, "Hook: Mouse", Cfg.silent_mouse, function(v) Cfg.silent_mouse = v end)
+Win:Toggle(tc, "Hook: Camera Ray", Cfg.silent_camray, function(v) Cfg.silent_camray = v end)
+Win:Toggle(tc, "Hook: Raycast", Cfg.silent_raycast, function(v) Cfg.silent_raycast = v end)
 
 Win:Section(tc, "Targets")
 Win:Dropdown(tc, "Target Mode", { "Players", "Players + NPCs" }, Cfg.silent_targets, function(v)
