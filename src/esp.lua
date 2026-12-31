@@ -1,89 +1,87 @@
--- ShizaClient / esp (Drawing API based, with Highlight fallback)
+-- Shiza v3 / esp (Drawing) + chams (Highlight)
 
-local Util = ...
+local Util, Cfg = ...
 local U = Util
-local Cfg = ...
-
-local Players, RunService = U.Players, U.RunService
-local LP = U.LP
-local Camera = workspace.CurrentCamera
+local Players, LP = U.Players, U.LP
 
 local HasDrawing = (Drawing ~= nil)
-local D = {}
+local cache = {}
+local parentRef = U.uiParent()
 
-local function make()
+local function mkDr()
     if not HasDrawing then return nil end
     local o = {
-        box      = Drawing.new("Square"),
-        fill     = Drawing.new("Square"),
-        hpback   = Drawing.new("Square"),
-        hpfill   = Drawing.new("Square"),
-        name     = Drawing.new("Text"),
-        dist     = Drawing.new("Text"),
-        tracer   = Drawing.new("Line"),
-        healthTx = Drawing.new("Text"),
+        box = Drawing.new("Square"),
+        fill = Drawing.new("Square"),
+        hpback = Drawing.new("Square"),
+        hpfill = Drawing.new("Square"),
+        name = Drawing.new("Text"),
+        dist = Drawing.new("Text"),
+        tracer = Drawing.new("Line"),
+        hl = nil,
     }
     o.box.Filled = false
     o.box.Thickness = 1
     o.fill.Filled = true
-    o.fill.Transparency = 0.5
+    o.fill.Transparency = 0.35
     o.hpback.Filled = true
     o.hpfill.Filled = true
-    o.name.Center = false
     o.name.Outline = true
     o.name.OutlineColor = Color3.fromRGB(0, 0, 0)
     o.name.Size = 13
-    o.name.Font = 2
     o.dist.Center = true
     o.dist.Outline = true
     o.dist.OutlineColor = Color3.fromRGB(0, 0, 0)
     o.dist.Size = 12
-    o.dist.Font = 2
     o.tracer.Thickness = 1
-    o.healthTx.Center = true
-    o.healthTx.Outline = true
-    o.healthTx.OutlineColor = Color3.fromRGB(0, 0, 0)
-    o.healthTx.Size = 10
-    o.healthTx.Font = 2
     return o
 end
 
-local cache = {}   -- plr -> { dr = drawing set, hl = Highlight }
+local function mkHl()
+    local h = Instance.new("Highlight")
+    h.Name = U.tag("shz")
+    h.FillColor = Cfg.accent or Color3.fromRGB(255, 59, 92)
+    h.FillTransparency = 0.55
+    h.OutlineColor = Color3.fromRGB(255, 255, 255)
+    h.OutlineTransparency = 0.35
+    h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    h.Enabled = false
+    h.Parent = parentRef
+    return h
+end
 
-local function setVisible(d, v)
-    for _, v2 in pairs(d) do v2.Visible = v end
+local function visSet(d, v)
+    for _, o in pairs(d) do pcall(function() o.Visible = v end) end
 end
 
 local function destroyEntry(plr)
     local e = cache[plr]
     if not e then return end
-    if e.hl then e.hl:Destroy() end
     if e.dr then
-        for _, v in pairs(e.dr) do
-            if v.Remove then v:Remove() end
+        for _, o in pairs(e.dr) do
+            if type(o) == "userdata" or type(o) == "table" then
+                pcall(function() if o.Remove then o:Remove() end end)
+            end
         end
     end
+    if e.hl then e.hl:Destroy() end
     cache[plr] = nil
 end
 
 local Esp = {}
 
-function Esp.Init(cfg)
-    Cfg = cfg
-    Esp.cfg = cfg
-end
+function Esp.Init(cfg) Cfg = cfg end
 
 function Esp.Update()
     local cam = workspace.CurrentCamera
     if not cam then return end
     local vp = cam.ViewportSize
     local W, H = vp.X, vp.Y
-    local center = Vector2.new(W / 2, H / 2)
-
     local lpRoot = U.root(LP)
     local lpPos = lpRoot and lpRoot.Position
+    local acc = Cfg.accent or Color3.fromRGB(255, 59, 92)
 
-    for plr, e in pairs(cache) do
+    for plr in pairs(cache) do
         if not plr.Parent or not plr.Character then destroyEntry(plr) end
     end
 
@@ -91,13 +89,11 @@ function Esp.Update()
         if plr ~= LP then
             local e = cache[plr]
             if not e then
-                e = { dr = make(), hl = nil }
-                if not HasDrawing then
-                    e.hl = Instance.new("Highlight")
-                    e.hl.Name = U.tag("shz")
-                    e.hl.Parent = (gethui and gethui()) or game:GetService("CoreGui")
-                end
+                e = { dr = mkDr(), hl = nil }
                 cache[plr] = e
+            end
+            if not e.hl and (Cfg.esp_chams or not HasDrawing) then
+                e.hl = mkHl()
             end
 
             local ch = plr.Character
@@ -108,96 +104,87 @@ function Esp.Update()
             local show = Cfg.esp and hrp ~= nil and head ~= nil and hum ~= nil and hum.Health > 0
             if show and U.sameTeam(plr) and not Cfg.esp_team then show = false end
             if show and lpPos then
-                local d = (hrp.Position - lpPos).Magnitude
-                if d > Cfg.esp_dist then show = false end
+                if (hrp.Position - lpPos).Magnitude > Cfg.esp_dist then show = false end
             end
 
-            local boxRect
+            local rect
             if show then
-                local headPos = head.Position + Vector3.new(0, 0.6, 0)
-                local footPos = hrp.Position - Vector3.new(0, 2.9, 0)
-                local top, onTop = cam:WorldToViewportPoint(headPos)
-                local bot, onBot = cam:WorldToViewportPoint(footPos)
-                if not (onTop and onBot) then show = false end
-                if show then
+                local top, onTop = cam:WorldToViewportPoint(head.Position + Vector3.new(0, 0.55, 0))
+                local bot, onBot = cam:WorldToViewportPoint(hrp.Position - Vector3.new(0, 2.9, 0))
+                if not (onTop and onBot) then
+                    show = false
+                else
                     local h = math.abs(bot.Y - top.Y)
                     local w = h * 0.48
                     local x = top.X - w / 2
                     local y = top.Y
-                    boxRect = { x = x, y = y, w = w, h = h, cx = top.X, cy = top.Y }
-                    if h < 3 or x > W or y > H or x + w < 0 or y + h < 0 then show = false end
+                    if h < 3 or x > W or y > H or x + w < 0 or y + h < 0 then
+                        show = false
+                    else
+                        rect = { x = x, y = y, w = w, h = h, cx = top.X, cy = top.Y }
+                    end
                 end
             end
 
             if e.hl then
-                e.hl.Enabled = show and Cfg.esp_fill
-                e.hl.Adornee = ch
-                e.hl.FillColor = Color3.fromRGB(255, 72, 92)
-                e.hl.FillTransparency = 0.6
-                e.hl.OutlineColor = Color3.fromRGB(255, 255, 255)
-                e.hl.OutlineTransparency = 0.4
+                e.hl.Enabled = show and Cfg.esp_chams
+                e.hl.Adornee = show and ch or nil
+                e.hl.FillTransparency = 0.55
             end
 
             local dr = e.dr
             if dr then
                 if not show then
-                    setVisible(dr, false)
+                    visSet(dr, false)
                 else
-                    local r = boxRect
-                    local col = Cfg.accent or Color3.fromRGB(255, 72, 92)
-                    -- box
                     dr.box.Visible = Cfg.esp_box
                     if Cfg.esp_box then
-                        dr.box.Position = Vector2.new(r.x, r.y)
-                        dr.box.Size = Vector2.new(r.w, r.h)
-                        dr.box.Color = col
-                        dr.box.Transparency = 0.95
+                        dr.box.Position = Vector2.new(rect.x, rect.y)
+                        dr.box.Size = Vector2.new(rect.w, rect.h)
+                        dr.box.Color = acc
                     end
-                    -- fill
+
                     dr.fill.Visible = Cfg.esp_fill
                     if Cfg.esp_fill then
-                        dr.fill.Position = Vector2.new(r.x, r.y)
-                        dr.fill.Size = Vector2.new(r.w, r.h)
-                        dr.fill.Color = col
+                        dr.fill.Position = Vector2.new(rect.x, rect.y)
+                        dr.fill.Size = Vector2.new(rect.w, rect.h)
+                        dr.fill.Color = acc
                     end
-                    -- health
+
                     local pct = math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1)
                     dr.hpback.Visible = Cfg.esp_health
                     dr.hpfill.Visible = Cfg.esp_health
                     if Cfg.esp_health then
-                        local bx = r.x - 5
-                        dr.hpback.Position = Vector2.new(bx, r.y)
-                        dr.hpback.Size = Vector2.new(2, r.h)
+                        local bx = rect.x - 5
+                        dr.hpback.Position = Vector2.new(bx, rect.y)
+                        dr.hpback.Size = Vector2.new(2, rect.h)
                         dr.hpback.Color = Color3.fromRGB(15, 15, 15)
-                        dr.hpback.Transparency = 0.4
-                        dr.hpfill.Position = Vector2.new(bx, r.y + r.h * (1 - pct))
-                        dr.hpfill.Size = Vector2.new(2, r.h * pct)
-                        dr.hpfill.Color = Color3.fromRGB(255 - math.floor(255 * pct), 220 * pct, 60)
+                        dr.hpback.Transparency = 0.35
+                        dr.hpfill.Position = Vector2.new(bx, rect.y + rect.h * (1 - pct))
+                        dr.hpfill.Size = Vector2.new(2, rect.h * pct)
+                        dr.hpfill.Color = Color3.fromRGB(255 - math.floor(255 * pct), math.floor(220 * pct), 60)
                     end
-                    -- name
+
                     dr.name.Visible = Cfg.esp_name
                     if Cfg.esp_name then
                         dr.name.Text = plr.Name
-                        dr.name.Position = Vector2.new(r.x + r.w / 2 - #plr.Name * 3.4, r.y - 16)
+                        dr.name.Position = Vector2.new(rect.cx - #plr.Name * 3.4, rect.y - 15)
                         dr.name.Color = Color3.fromRGB(255, 255, 255)
                     end
-                    -- distance
+
                     dr.dist.Visible = Cfg.esp_distance
                     if Cfg.esp_distance then
                         local dd = lpPos and math.floor((hrp.Position - lpPos).Magnitude) or 0
                         dr.dist.Text = dd .. "m"
-                        dr.dist.Position = Vector2.new(r.x + r.w / 2, r.y + r.h + 2)
-                        dr.dist.Color = Color3.fromRGB(210, 210, 220)
+                        dr.dist.Position = Vector2.new(rect.cx, rect.y + rect.h + 1)
+                        dr.dist.Color = Color3.fromRGB(205, 208, 218)
                     end
-                    -- tracer
+
                     dr.tracer.Visible = Cfg.esp_tracer
                     if Cfg.esp_tracer then
-                        local from = Cfg.esp_tracer_bottom
-                            and Vector2.new(W / 2, H)
-                            or center
-                        dr.tracer.From = from
-                        dr.tracer.To = Vector2.new(r.cx, r.cy)
-                        dr.tracer.Color = col
+                        dr.tracer.From = Cfg.esp_tracer_bottom and Vector2.new(W / 2, H) or Vector2.new(W / 2, H / 2)
+                        dr.tracer.To = Vector2.new(rect.cx, rect.cy)
+                        dr.tracer.Color = acc
                     end
                 end
             end

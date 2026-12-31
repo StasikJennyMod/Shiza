@@ -1,10 +1,8 @@
--- ShizaClient / config
--- Flat-ish table; GUI reads and mutates live.
+-- Shiza v3 / config
 
 local Cfg = {
-    -- identity (randomized per session by util to stay off static signatures)
-    accent = Color3.fromRGB(255, 72, 92),
-    accent2 = Color3.fromRGB(255, 140, 70),
+    accent = Color3.fromRGB(255, 59, 92),
+    accent2 = Color3.fromRGB(255, 122, 92),
 
     -- ESP
     esp = true,
@@ -16,10 +14,10 @@ local Cfg = {
     esp_name = true,
     esp_distance = true,
     esp_tracer = true,
-    esp_tracer_bottom = true,   -- tracers from bottom of screen vs from center
-    esp_visible_only = false,
+    esp_tracer_bottom = true,
+    esp_chams = false,
 
-    -- Aimbot / Silent Aim
+    -- AIM
     aimbot = false,
     aimbot_silent = true,
     aimbot_key = Enum.KeyCode.F,
@@ -28,9 +26,16 @@ local Cfg = {
     aimbot_part = "Head",
     aimbot_team = false,
     aimbot_visible = false,
-    aimbot_wallcheck = false,
+    aimbot_circle = true,
 
-    -- Misc
+    -- WORLD
+    fullbright = false,
+    nofog = false,
+    fov_enabled = false,
+    fov_value = 70,
+    clock = 14,
+
+    -- MOVE
     fly = false,
     fly_key = Enum.KeyCode.X,
     fly_speed = 70,
@@ -38,8 +43,14 @@ local Cfg = {
     speed_value = 32,
     noclip = false,
     noclip_key = Enum.KeyCode.N,
+    infjump = false,
+    jump_power = 50,
     anti_afk = true,
+
+    -- HUD
     fps_cap = 0,
+    watermark = true,
+    coords = false,
     hide_gui_key = Enum.KeyCode.RightShift,
 }
 
